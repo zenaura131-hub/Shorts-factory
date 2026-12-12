@@ -1,4 +1,4 @@
-name: Daily AI Shorts Factory
+name: Daily Task
 
 on:
   workflow_dispatch:
@@ -13,13 +13,14 @@ on:
         type: boolean
         default: true
   schedule:
-    - cron: '17 9 * * *'   # every day at 09:17 UTC. Change the numbers to change the time.
+    - cron: '0 0 * * *'   # 8:00 AM Philippines time
+    - cron: '0 9 * * *'   # 5:00 PM Philippines time
 
 permissions:
   contents: write
 
 concurrency:
-  group: shorts-factory
+  group: daily-task
   cancel-in-progress: false
 
 jobs:
@@ -29,13 +30,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download background videos from the 'backgrounds' release (optional)
+      - name: Fetch media files
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p backgrounds
-          gh release download backgrounds --pattern '*.mp4' --pattern '*.mov' --dir backgrounds --clobber
+          mkdir -p media
+          gh release download media --pattern '*.mp4' --pattern '*.mov' --dir media --clobber
 
       - uses: actions/setup-python@v5
         with:
@@ -49,16 +50,16 @@ jobs:
           ffmpeg -hide_banner -filters > filters.txt
           grep -q subtitles filters.txt
 
-      - name: Download caption font
+      - name: Fetch font
         run: |
           mkdir -p fonts
           curl -fL --retry 3 -o fonts/Anton-Regular.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/anton/Anton-Regular.ttf
           test -s fonts/Anton-Regular.ttf
 
-      - name: Install Python packages
+      - name: Install packages
         run: pip install -r requirements.txt
 
-      - name: Make and upload the video
+      - name: Run task
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
@@ -68,22 +69,22 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           GROQ_MODEL: ${{ vars.GROQ_MODEL }}
-          PRIVACY: ${{ github.event.inputs.privacy || 'private' }}
+          PRIVACY: ${{ github.event.inputs.privacy || 'public' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
-        run: python factory.py
+        run: python main.py
 
-      - name: Keep the test video for download
+      - name: Keep test output
         if: ${{ always() && github.event.inputs.dry_run == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: test-video
+          name: test-output
           path: |
             work/final.mp4
             work/metadata.json
           retention-days: 3
           if-no-files-found: ignore
 
-      - name: Save history (avoids repeating stories and backgrounds)
+      - name: Save history
         if: ${{ success() && github.event.inputs.dry_run != 'true' }}
         run: |
           git config user.name "github-actions[bot]"
