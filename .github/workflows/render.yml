@@ -1,0 +1,92 @@
+name: Daily AI Shorts Factory
+
+on:
+  workflow_dispatch:
+    inputs:
+      privacy:
+        description: "Who can see the video (private, unlisted or public)"
+        type: choice
+        options: [private, unlisted, public]
+        default: private
+      dry_run:
+        description: "Test only: make the video but do NOT upload it"
+        type: boolean
+        default: true
+  schedule:
+    - cron: '17 9 * * *'   # every day at 09:17 UTC. Change the numbers to change the time.
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shorts-factory
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download background videos from the 'backgrounds' release (optional)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p backgrounds
+          gh release download backgrounds --pattern '*.mp4' --pattern '*.mov' --dir backgrounds --clobber
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ffmpeg
+          ffmpeg -hide_banner -filters > filters.txt
+          grep -q subtitles filters.txt
+
+      - name: Download caption font
+        run: |
+          mkdir -p fonts
+          curl -fL --retry 3 -o fonts/Anton-Regular.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/anton/Anton-Regular.ttf
+          test -s fonts/Anton-Regular.ttf
+
+      - name: Install Python packages
+        run: pip install -r requirements.txt
+
+      - name: Make and upload the video
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GROQ_MODEL: ${{ vars.GROQ_MODEL }}
+          PRIVACY: ${{ github.event.inputs.privacy || 'private' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: python factory.py
+
+      - name: Keep the test video for download
+        if: ${{ always() && github.event.inputs.dry_run == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-video
+          path: |
+            work/final.mp4
+            work/metadata.json
+          retention-days: 3
+          if-no-files-found: ignore
+
+      - name: Save history (avoids repeating stories and backgrounds)
+        if: ${{ success() && github.event.inputs.dry_run != 'true' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/history.json
+          git diff --cached --quiet || (git commit -m "Update history" && git push)
