@@ -1,4 +1,5 @@
-edge-tts>=7.2.7
+
+edge-tts
 requests
 google-api-python-client
 google-auth
