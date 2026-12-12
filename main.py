@@ -1,8 +1,4 @@
-"""AI Shorts factory (single-narrator horror / town-lore stories).
-
-Flow: LLM story -> Edge TTS (word timings) -> ASS captions -> FFmpeg render -> YouTube upload.
-All settings come from environment variables (GitHub Secrets / workflow inputs).
-"""
+"""Daily media task: script -> voice (word timings) -> captions -> render -> upload."""
 import asyncio
 import json
 import os
@@ -24,21 +20,21 @@ YT_CLIENT_ID = os.getenv("YOUTUBE_CLIENT_ID", "")
 YT_CLIENT_SECRET = os.getenv("YOUTUBE_CLIENT_SECRET", "")
 YT_REFRESH_TOKEN = os.getenv("YOUTUBE_REFRESH_TOKEN", "")
 
-# Model names change often. Override with GEMINI_MODEL / GROQ_MODEL if needed.
 GEMINI_MODELS = [os.getenv("GEMINI_MODEL")] if os.getenv("GEMINI_MODEL") else [
-    "gemini-flash-latest", "gemini-3-flash-preview"]
+    "gemini-flash-latest", "gemini-2.5-flash"]
 GROQ_MODELS = [os.getenv("GROQ_MODEL")] if os.getenv("GROQ_MODEL") else [
-    "openai/gpt-oss-120b", "qwen/qwen3.6-27b"]
+    "llama-3.3-70b-versatile", "openai/gpt-oss-120b"]
 
-PRIVACY = (os.getenv("PRIVACY") or "private").strip().lower()  # private|unlisted|public
+PRIVACY = (os.getenv("PRIVACY") or "private").strip().lower()
 DRY_RUN = (os.getenv("DRY_RUN") or "false").strip().lower() == "true"
 DISCLOSE_SYNTHETIC = (os.getenv("DISCLOSE_SYNTHETIC") or "true").strip().lower() == "true"
 
 WORK = Path("work")
 STATE = Path("state/history.json")
+MEDIA_DIR = Path("media")
 FONT_DIR = "fonts"
-GAP = 0.18        # seconds of silence between lines
-TAIL = 0.45       # seconds of silence at the end
+GAP = 0.18
+TAIL = 0.45
 MIN_WORDS, MAX_WORDS = 70, 170
 MIN_SECONDS, MAX_SECONDS = 20.0, 75.0
 
@@ -79,7 +75,6 @@ EMOTIONS = ["neutral", "nervous", "sad", "shocked", "whisper", "ominous"]
 OK_LABELS = {"rule", "rules", "note", "warning", "sign", "update", "reminder", "remember", "important",
              "caution", "tip", "fact", "day", "night", "step", "number", "last", "first", "second", "third"}
 
-# Small, gentle voice shaping. Edge TTS cannot act; it can only speed up, slow down and shift pitch.
 EMOTION_SETTINGS = {
     "neutral": {"rate": "+0%", "pitch": "+0Hz", "volume": "+0%"},
     "angry": {"rate": "+8%", "pitch": "-4Hz", "volume": "+12%"},
@@ -181,13 +176,12 @@ def extract_json(text):
 
 
 def clean_text(t):
-    t = re.sub(r"[\U00010000-\U0010ffff]", "", str(t))       # emoji
-    t = re.sub(r"[*_#`~<>{}\\|\[\]]", "", t)                 # markdown / ASS-breaking characters
+    t = re.sub(r"[\U00010000-\U0010ffff]", "", str(t))
+    t = re.sub(r"[*_#`~<>{}\\|\[\]]", "", t)
     return re.sub(r"\s+", " ", t).strip()
 
 
 def validate_script(d, recent_titles):
-    """Return a cleaned single-narrator script dict or raise ValueError."""
     title = clean_text(d.get("title", ""))
     if not title:
         raise ValueError("missing title")
@@ -202,7 +196,7 @@ def validate_script(d, recent_titles):
         emo = str(ln.get("emotion", "neutral")).lower()
         if not text or len(text) > 220:
             raise ValueError("bad script line")
-        label = re.match(r"^([A-Z][a-z]{1,14}):\s", text)   # e.g. "Mia: ..." (but "Rule two: ..." is fine)
+        label = re.match(r"^([A-Z][a-z]{1,14}):\s", text)
         if label and label.group(1).lower() not in OK_LABELS:
             raise ValueError("line starts with a speaker label (must be one narrator)")
         lines.append({"text": text, "emotion": emo if emo in EMOTIONS else "neutral"})
@@ -246,7 +240,7 @@ def call_groq(prompt, model):
             "messages": [{"role": "user", "content": prompt}],
             "response_format": {"type": "json_object"}}
     r = requests.post(url, headers=headers, json=body, timeout=90)
-    if r.status_code == 400:            # some models reject JSON mode: retry without it
+    if r.status_code == 400:
         body.pop("response_format")
         r = requests.post(url, headers=headers, json=body, timeout=90)
     r.raise_for_status()
@@ -272,7 +266,7 @@ def get_script(history):
             script = validate_script(extract_json(raw), recent)
             log(f"Story ok: {script['title']}")
             return script
-        except Exception as e:  # noqa: BLE001 - we want to retry on anything
+        except Exception as e:  # noqa: BLE001
             last = e
             log(f"  failed: {str(e)[:200]}")
             time.sleep(min(2 ** i, 20) + random.random())
@@ -307,7 +301,6 @@ async def tts_line(text, voice, emotion, out_mp3):
                         f.write(ch["data"])
                         got_audio = True
                     elif ch["type"] == "WordBoundary":
-                        # offset/duration are in 100-nanosecond ticks -> seconds
                         words.append((ch["text"], ch["offset"] / 1e7, ch["duration"] / 1e7))
             if not got_audio:
                 raise RuntimeError("no audio received")
@@ -337,7 +330,6 @@ def even_words(text, dur):
 
 
 async def build_audio(script):
-    """Returns (words, total_seconds). Writes work/voiceover.wav. One narrator, one voice."""
     WORK.mkdir(exist_ok=True)
     voice = await pick_voice(script["narrator_gender"])
     log(f"Narrator voice: {voice}")
@@ -389,7 +381,7 @@ Style: Default,Anton,112,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-SPEAKER_COLORS = ["&H00FFFF&", "&HFFFF00&", "&HB469FF&"]  # yellow, cyan, pink (BGR order)
+SPEAKER_COLORS = ["&H00FFFF&", "&HFFFF00&", "&HB469FF&"]
 
 
 def ass_time(sec):
@@ -483,14 +475,13 @@ VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 
 
 def local_backgrounds():
-    d = Path("backgrounds")
-    if not d.exists():
+    if not MEDIA_DIR.exists():
         return []
-    return sorted(p for p in d.iterdir() if p.suffix.lower() in VIDEO_EXTS and p.stat().st_size > 100_000)
+    return sorted(p for p in MEDIA_DIR.iterdir()
+                  if p.suffix.lower() in VIDEO_EXTS and p.stat().st_size > 100_000)
 
 
 def probe_duration(path):
-    """Seconds of video, or None if the file is unreadable or has no video."""
     try:
         out = run(["ffprobe", "-v", "error", "-select_streams", "v:0",
                    "-show_entries", "stream=codec_type:format=duration", "-of", "json", str(path)])
@@ -508,16 +499,16 @@ def fetch_background(used):
     for p in ordered:
         dur = probe_duration(p)
         if dur:
-            log(f"Using your background: {p.name} ({dur:.0f}s)")
+            log(f"Using background: {p.name} ({dur:.0f}s)")
             return {"id": p.name, "duration": dur, "path": p, "source": "local"}
         log(f"  skipping unreadable background file: {p.name}")
     if PEXELS_API_KEY:
-        log("No usable files in the backgrounds folder, using Pexels stock footage")
+        log("No usable files in the media folder, using Pexels stock footage")
         bg = fetch_pexels(used)
         bg["source"] = "pexels"
         return bg
-    raise RuntimeError("No background video found. Add videos to the backgrounds folder "
-                       "(or a release named backgrounds) or add a PEXELS_API_KEY secret.")
+    raise RuntimeError("No background video found. Put .mp4 files in the media folder "
+                       "(or a release tagged media) or add a PEXELS_API_KEY secret.")
 
 
 def render(bg, duration):
@@ -611,31 +602,41 @@ def get_youtube():
 def upload(youtube, path, meta):
     from googleapiclient.errors import HttpError
     from googleapiclient.http import MediaFileUpload
-    body = {
+    base = {
         "snippet": {"title": meta["title"], "description": meta["description"], "tags": meta["tags"],
                     "categoryId": "24", "defaultLanguage": "en", "defaultAudioLanguage": "en"},
         "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": False,
                    "containsSyntheticMedia": DISCLOSE_SYNTHETIC},
         "paidProductPlacementDetails": {"hasPaidProductPlacement": False},
     }
-    for parts in ("snippet,status,paidProductPlacementDetails", "snippet,status"):
-        b = dict(body)
-        if "paidProductPlacementDetails" not in parts:
-            b.pop("paidProductPlacementDetails")
+    # Try the full request first, then drop optional fields if YouTube rejects them.
+    attempts = [
+        ("snippet,status,paidProductPlacementDetails", set()),
+        ("snippet,status", {"paid"}),
+        ("snippet,status", {"paid", "synthetic"}),
+    ]
+    last_error = None
+    for parts, drop in attempts:
+        body = json.loads(json.dumps(base))
+        if "paid" in drop:
+            body.pop("paidProductPlacementDetails", None)
+        if "synthetic" in drop:
+            body["status"].pop("containsSyntheticMedia", None)
         media = MediaFileUpload(str(path), mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True)
-        req = youtube.videos().insert(part=parts, body=b, media_body=media)
+        req = youtube.videos().insert(part=parts, body=body, media_body=media)
         try:
-            log(f"Uploading to YouTube as {PRIVACY} (parts: {parts})")
+            log(f"Uploading as {PRIVACY} (parts: {parts}, dropped: {sorted(drop) or 'none'})")
             resp = None
             while resp is None:
                 _, resp = req.next_chunk(num_retries=5)
             return resp["id"]
         except HttpError as e:
-            if e.resp.status == 400 and "paidProductPlacementDetails" in parts:
-                log("  YouTube rejected the paid-placement field, retrying without it")
+            last_error = e
+            if e.resp.status == 400:
+                log(f"  YouTube returned 400, trying a simpler request: {str(e)[:200]}")
                 continue
             raise
-    raise RuntimeError("Upload failed")
+    raise RuntimeError(f"Upload failed: {last_error}")
 
 
 # ------------------------------------------------------------------ main
@@ -644,7 +645,7 @@ def check_settings():
     if not (GEMINI_API_KEY or GROQ_API_KEY):
         missing.append("GEMINI_API_KEY (or GROQ_API_KEY)")
     if not local_backgrounds() and not PEXELS_API_KEY:
-        missing.append("a background: upload videos to the backgrounds folder or add PEXELS_API_KEY")
+        missing.append("a background: put .mp4 files in the media folder or add PEXELS_API_KEY")
     if not DRY_RUN:
         for name, val in (("YOUTUBE_CLIENT_ID", YT_CLIENT_ID), ("YOUTUBE_CLIENT_SECRET", YT_CLIENT_SECRET),
                           ("YOUTUBE_REFRESH_TOKEN", YT_REFRESH_TOKEN)):
