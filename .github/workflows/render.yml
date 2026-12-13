@@ -1,3 +1,4 @@
+
 name: Daily Task
 
 on:
@@ -26,7 +27,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -36,7 +37,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p media
-          gh release download media --pattern '*.mp4' --pattern '*.mov' --dir media --clobber
+          gh release download media --pattern '*.mp4' --pattern '*.mov' --pattern '*.m4v' --pattern '*.webm' --pattern '*.mkv' --dir media --clobber
 
       - uses: actions/setup-python@v5
         with:
@@ -69,6 +70,9 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           GROQ_MODEL: ${{ vars.GROQ_MODEL }}
+          VOICE_RATE: ${{ vars.VOICE_RATE }}
+          VOICE_PITCH: ${{ vars.VOICE_PITCH }}
+          HOOK_SFX: ${{ vars.HOOK_SFX }}
           PRIVACY: ${{ github.event.inputs.privacy || 'public' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
         run: python main.py
