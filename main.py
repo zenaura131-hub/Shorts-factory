@@ -1,8 +1,4 @@
-"""Daily media task v5 (connected narration, life + emotional stories).
-
-story -> editor polish -> fast, pitched voice (loud hook) -> word captions
-      -> background made of WHOLE clips (never cut mid-moment) with hook impact sound -> upload.
-"""
+"""Daily media task v5 (connected narration, observer perspective, life + emotional stories)."""
 import asyncio
 import json
 import os
@@ -52,7 +48,7 @@ PRIVACY = (os.getenv("PRIVACY") or "private").strip().lower()
 DRY_RUN = (os.getenv("DRY_RUN") or "false").strip().lower() == "true"
 DISCLOSE_SYNTHETIC = env_bool("DISCLOSE_SYNTHETIC", True)
 
-# Changed Defaults for Faster and More Pitched Voice
+# Faster and More Pitched Voice
 VOICE_RATE = env_int("VOICE_RATE", 20)
 VOICE_PITCH = env_int("VOICE_PITCH", 5)
 
@@ -86,103 +82,103 @@ def log(msg):
 
 # ------------------------------------------------------------------ story DNA
 GENRES = [
-    "a first love that ended suddenly", "watching them move on while you're still healing",
-    "loving someone who chose someone else", "a situationship that broke you slowly",
+    "a first love that ended suddenly", "watching a friend move on while they're still healing",
+    "loving someone who chose someone else", "a situationship that broke them slowly",
     "the one who got away", "a friendship that quietly became more",
     "the last conversation before they left", "a breakup with no closure",
-    "seeing them happy with someone new", "a promise that was never kept",
+    "watching them happy with someone new", "a promise that was never kept",
     "growing apart from your person", "an unrequited love that lasted years",
-    "an almost-love story", "the moment you knew it was over",
-    "a friendship that quietly ended", "losing a best friend with no reason",
+    "an almost-love story", "the moment they knew it was over",
+    "a friendship that quietly ended", "a friend losing a best friend with no reason",
     "the group that slowly stopped texting", "a friendship that changed after one night",
-    "the friend who knew you before you changed", "the friend you'd take a bullet for",
-    "the last day of school, quietly", "a teacher who saw you",
-    "a moment in the hallway you still think about", "the friend group that didn't survive graduation",
-    "the version of you in that classroom", "a random Tuesday that changed everything",
-    "an ordinary night that you still think about", "a small decision that changed your life",
-    "the day you stopped trying", "the moment you forgave yourself",
-    "a stranger who changed your day", "the version of you that no longer exists",
-    "a place that no longer feels like home", "a phone call you'll never forget",
-    "the ordinary day you'll remember forever", "the last time you did something you'd done a thousand times",
-    "leaving a city you loved", "the realization that time moves faster than you do",
-    "the moment you realized your parents were people", "growing up in a small town",
-    "a conversation with your younger self", "the last night before everything was different",
-    "a family dinner where something shifted", "the day you moved out of your childhood home",
+    "the friend who knew them before they changed", "the friend they'd take a bullet for",
+    "the last day of school, quietly", "a teacher who saw them",
+    "a moment in the hallway they still think about", "the friend group that didn't survive graduation",
+    "the version of them in that classroom", "a random Tuesday that changed everything",
+    "an ordinary night that they still think about", "a small decision that changed their life",
+    "the day they stopped trying", "the moment they forgave themselves",
+    "a stranger who changed their day", "the version of them that no longer exists",
+    "a place that no longer feels like home", "a phone call they'll never forget",
+    "the ordinary day they'll remember forever", "the last time they did something they'd done a thousand times",
+    "leaving a city they loved", "the realization that time moves faster than they do",
+    "the moment they realized their parents were people", "growing up in a small town",
+    "a conversation with their younger self", "the last night before everything was different",
+    "a family dinner where something shifted", "the day they moved out of their childhood home",
 ]
 SETTINGS = [
     "a rainy city sidewalk", "an empty apartment after they moved out",
-    "the coffee shop where you first met", "a shared bedroom that no longer smells like them",
-    "a phone screen at 3am, typing and deleting a message", "a wedding you weren't invited to",
+    "the coffee shop where they first met", "a shared bedroom that no longer smells like them",
+    "a phone screen at 3am, typing and deleting a message", "a wedding they weren't invited to",
     "a train ride home from saying goodbye", "a bedroom with a photo still on the wall",
-    "a city you moved to for them", "a party where you see them again",
-    "an old photo album on a shelf", "a playlist you can't delete",
-    "their favorite restaurant, alone", "an old jacket still hanging in your closet",
+    "a city they moved to for them", "a party where they see them again",
+    "an old photo album on a shelf", "a playlist they can't delete",
+    "their favorite restaurant, alone", "an old jacket still hanging in a closet",
     "a call that goes straight to voicemail", "the last bus home on a Tuesday",
-    "the passenger side of their car", "a rooftop at sunset",
-    "the hallway of your old high school", "a corner store at 1am",
-    "the back seat of a friend's car", "the kitchen of your childhood home",
-    "a park bench you always sat at", "a group chat that went quiet",
+    "the passenger side of a car", "a rooftop at sunset",
+    "the hallway of an old high school", "a corner store at 1am",
+    "the back seat of a friend's car", "the kitchen of a childhood home",
+    "a park bench they always sat at", "a group chat that went quiet",
     "a late-night drive with no destination", "a restaurant that closed down",
-    "the porch of your parents' house", "a bus stop in the rain",
+    "the porch of their parents' house", "a bus stop in the rain",
     "the last row of a movie theater", "an empty classroom after the bell",
-    "a street you walked every day for years", "an old library you used to study in",
+    "a street they walked every day for years", "an old library they used to study in",
     "a corner store on a Tuesday night", "a friend's kitchen at 2am",
     "a parking lot outside a closing store", "a long car ride in silence",
 ]
 HOOK_STYLES = [
-    "A confession: \"I loved someone for <specific time> and they never knew.\"",
-    "A quiet observation: \"<Something normal> — and that's when I knew.\"",
-    "A phrase you said: \"I said '<exact words>' and meant it. They didn't.\"",
-    "A count: \"<Number> <days/weeks/years> since <specific thing>. I stopped counting.\"",
-    "A contradiction: \"Everyone said <comforting claim>. They were wrong.\"",
-    "A specific sensory detail from one small memory: \"<A tiny, ordinary thing from that day>.\"",
-    "A realization: \"The worst part wasn't <expected thing>. It was <the real thing>.\"",
-    "A painful question: \"<A question the viewer has asked themselves>?\"",
-    "A direct address to the viewer: \"If you're still <specific relatable thing>, this is for you.\"",
-    "A small confession: \"I still have <specific ordinary object>.\"",
-    "A memory that starts ordinary: \"It was a <specific weekday>. Nothing was supposed to happen.\"",
-    "A small moment that meant everything to you: \"<Small moment>. They don't even remember it.\"",
-    "A goodbye you didn't know was one: \"I didn't know it was the last time.\"",
-    "A friend memory: \"I had a friend who <specific thing>. We don't talk anymore.\"",
-    "A specific time and moment: \"<Exact time>. <Small, specific moment>.\"",
-    "An ordinary detail that broke you: \"<Small ordinary thing> — and I haven't been the same since.\"",
-    "A question you asked yourself: \"When did we stop <specific thing we used to do>?\"",
+    "A friend's confession: \"Joshua called me at 3 AM. He said he was fine.\"",
+    "A witness account: \"I watched her fall in love. I watched her break.\"",
+    "A specific memory: \"It was a Tuesday in October when everything fell apart.\"",
+    "A count: \"Three hundred days since she left. He stopped counting.\"",
+    "A contradiction: \"Everyone said they were perfect together. They were wrong.\"",
+    "A sensory detail: \"The coffee was cold, the rain was loud, and she was gone.\"",
+    "A realization: \"The worst part wasn't the breakup. It was how quiet the apartment got.\"",
+    "A painful question: \"When did they stop being friends?\"",
+    "A direct statement: \"He still has her old jacket hanging in the closet.\"",
+    "A memory that starts ordinary: \"It was a regular Friday night. Nothing was supposed to happen.\"",
+    "A small moment: \"She remembered the exact song playing in the car that night.\"",
+    "A goodbye: \"He didn't know it was the last time he'd see her.\"",
+    "A friend memory: \"They used to talk every day. Now they just like each other's posts.\"",
+    "A specific time: \"At 3:07 p.m., the hallway went silent.\"",
+    "An ordinary detail: \"He kept the receipt from their first date.\"",
+    "A question: \"When did they stop saying goodnight?\"",
 ]
 TWISTS = [
-    "the narrator was the one who ended it, and only now realizes they regret it",
-    "the person they loved reached out on the exact day the narrator stopped waiting",
-    "the friend who 'warned' the narrator was secretly in love with them",
-    "the narrator pushed them away, and only now sees it",
-    "the relationship wasn't as perfect as the narrator remembers it",
-    "the narrator never actually told them how they felt",
+    "the person was the one who ended it, and only now realizes they regret it",
+    "the person they loved reached out on the exact day they stopped waiting",
+    "the friend who 'warned' them was secretly in love with them",
+    "they pushed them away, and only now sees it",
+    "the relationship wasn't as perfect as they remember it",
+    "they never actually told them how they felt",
     "the message they wrote was never sent",
     "the memory is more beautiful now than the moment ever was",
-    "the narrator was the friend who disappeared",
+    "the person was the friend who disappeared",
     "the moment wasn't about the other person at all",
     "the ordinary day was the last normal one",
-    "the person the narrator was trying to impress never even noticed",
+    "the person they were trying to impress never even noticed",
     "the change happened slowly and they only noticed it at the end",
     "the 'small moment' was the whole point",
-    "the narrator was grieving a version of themselves, not the other person",
+    "they were grieving a version of themselves, not the other person",
     "the other person was going through the same thing, silently, at the same time",
-    "the narrator was the one everyone was worried about",
 ]
 ENDINGS = [
     "a last line that quietly accepts what happened",
     "a last line that turns the pain into something almost peaceful",
     "a last line that echoes the hook and closes the loop",
-    "a last line addressed to the person they loved, or to the viewer",
+    "a last line addressed to the viewer",
     "a last line that reveals they still aren't over it",
     "a last line that shows a small, real sign of moving on",
     "a last line that admits the truth they'd been avoiding",
     "a last line that reframes the whole story with one word",
 ]
 FORMATS = [
-    "a confession spoken directly to the viewer", "a story told in past tense, calm and precise",
-    "a story told in present tense as it's relived", "a series of moments strung together like a memory",
-    "a direct address to the person who broke you", "a quiet, level account of the end",
-    "a story told backwards, from the end to the beginning", "a diary entry",
-    "a voice memo the narrator is replaying",
+    "a story told in past tense, calm and precise",
+    "a story told in present tense as it's relived",
+    "a series of moments strung together like a memory",
+    "a quiet, level account of the end",
+    "a story told backwards, from the end to the beginning",
+    "a diary entry being read aloud",
+    "a third-person narrative about a friend",
 ]
 EMOTIONS = ["neutral", "nervous", "sad", "whisper", "shout", "happy",
             "tender", "broken", "reflective", "angry", "nostalgic", "hopeful"]
@@ -253,18 +249,22 @@ def build_prompt(recent_titles, history):
         "ending": random.choice(ENDINGS),
     }
     avoid = "; ".join(recent_titles[-15:]) or "none yet"
-    prompt = f"""You are an elite first-person storyteller who writes for YouTube Shorts. ONE narrator reads your story aloud, calm and precise, over a soft background video. It must hook in the first second and never let go. Write ONE original, fictional, first-person story about a real human moment.
+    prompt = f"""You are an elite storyteller who writes for YouTube Shorts. ONE narrator reads your story aloud, calm and precise, over a soft background video. It must hook in the first second and never let go. Write ONE original, fictional story about a real human moment.
+
+CRITICAL: THE PERSPECTIVE
+This story MUST be told by a 1st-person NARRATOR who is telling a story about someone else (3rd-person subject).
+- The narrator is "I" or "Me".
+- The person the story is about is "He", "She", "They", or a specific name like "Joshua" or "Sarah".
+- Example: "Joshua called me at 2 AM. He said he was fine. I didn't believe him."
+- Do NOT write it as a direct conversation to a lover ("You left me"). The narrator is an observer, a friend, or a witness recounting what happened to someone else.
 
 WHAT THE STORY IS
-A small, specific, true-feeling moment from a real life. The kind of thing a real person would post at 2am. It can be about:
-- Love: falling, breaking, healing, watching someone move on, almost-love, losing someone.
-- Friendship: drifting apart, one perfect moment, the friend you lost, the friend who stayed.
-- School: the last day, a hallway moment, the teacher who saw you, the group that didn't survive.
-- Family: a small fight, a quiet realisation, the moment you saw your parents as people.
-- Everyday life: a random Tuesday, a night that felt like nothing, a small decision that changed everything.
-- Ordinary moments that turned out not to be ordinary.
-
-REQUIRED: choose the tone that fits {dna['genre']} — do NOT force it into a romance if the genre is about friendship, school, family, or an ordinary day.
+A small, specific, true-feeling moment from a real life. It can be about:
+- Love: falling, breaking, healing, watching someone move on.
+- Friendship: drifting apart, one perfect moment, the friend who was lost.
+- School: the last day, a hallway moment, the teacher who saw them.
+- Family: a small fight, the moment they saw their parents as people.
+- Everyday life: a random Tuesday, a small decision that changed everything.
 
 THIS STORY'S DNA
 - Genre: {dna['genre']}
@@ -275,34 +275,28 @@ THIS STORY'S DNA
 - Ending: {dna['ending']}
 - Do NOT reuse the topic, names or ideas of these recent titles: {avoid}
 
-THE NARRATOR
-One person, first person (I, me, my). The narrator may address "you" (a specific person, or the viewer). No other speakers, no back-and-forth dialogue, no "Name:" before lines. A short quoted phrase inside a line is fine.
-
 THE HOOK (line 1) — the most important line
 - Spoken right at the start, before the viewer can scroll.
 - 6 to 14 words. ONE complete, specific, devastating, or quietly resonant statement.
-- It must make the viewer feel seen: "that's me" or "I know exactly who this is about."
-- Never start with a greeting, "so", "okay", "let me tell you", "this is a story", or "have you ever". Never end line 1 with "...".
+- Example: "I watched her fall in love. I watched her break."
+- Never start with a greeting or filler. Never end line 1 with "...".
 
 STRUCTURE (125 to 155 words in total, 8 to 12 lines)
 1. HOOK (line 1) — the devastating statement.
 2. GROUNDING (lines 2-3) — who, when, where, plus one vivid specific memory-detail. Move fast.
-3. THE BUILD (lines 4-8) — small, specific moments that escalate. The hopeful early part, the first hairline crack, the exact moment you knew. Show, don't tell. Never repeat a beat.
-4. THE TURN (lines 9-10) — the realization, the end, or the truth you couldn't see then.
+3. THE BUILD (lines 4-8) — small, specific moments that escalate. Show, don't tell. Never repeat a beat.
+4. THE TURN (lines 9-10) — the realization, the end, or the truth they couldn't see then.
 5. TWIST + LAST LINE (final 1-2 lines) — deliver the twist, then land the ending. When possible, echo the hook so the Short loops on replay.
 
 WRITING CRAFT
-- Written to be HEARD. Natural spoken English with contractions. Short sentences, commas for small breaths, no tongue-twisters.
-- Be specific. Exact dates, times, objects, songs, colours, weather. "A Tuesday in October" beats "one day". "She ordered a chai, not a coffee" beats "she always ordered the same thing".
-- Show, do not tell. Never write "I was sad" or "I was heartbroken". Show what the narrator sees, hears, and does.
-- Imply, do not explain. Keep the deepest feeling half-stated. Never explain the twist.
-- Keep one consistent tense. Do not start more than two lines in a row with the same word.
-- Banned cliches: "little did I know", "butterflies in my stomach", "in that moment", "I couldn't help but", "it felt like forever", "the one that got away", "my heart shattered", "a piece of me died", "time heals all wounds", "everything happens for a reason", "I was on top of the world".
+- Written to be HEARD. Natural spoken English. Short sentences.
+- Be specific. Exact dates, times, objects, songs, colours, weather.
+- Show, do not tell. Never write "He was sad". Show what he sees, hears, and does.
+- Imply, do not explain. Keep the deepest feeling half-stated.
 
 CRITICAL RULE FOR PUNCTUATION (TO AVOID UPTALK):
 - NEVER end a line with a comma (,) unless it is a direct cliffhanger where the next line completes the sentence instantly.
 - End sentences with a PERIOD (.) to force the narrator to drop their pitch. 
-- Do not use commas to force a dramatic pause. Use a period and the "pause" tag instead.
 
 LINES AND PAUSES
 - Every line has a "pause": the silence AFTER it, before the next line.
@@ -310,7 +304,7 @@ LINES AND PAUSES
   * "short" = the default. A brief breath (~0.3s).
   * "beat" = a dramatic pause (~0.7s). At most 4 in the whole story.
   * "long" = a heavy silence (~1.2s). At most 1 in the whole story.
-- TWO-PART REVEALS: If line B is the punchline of line A ("I said I was fine." / "I wasn't."), line A MUST end with a PERIOD and have pause "short" or "beat".
+- TWO-PART REVEALS: If line B is the punchline of line A ("He said he was fine." / "He wasn't."), line A MUST end with a PERIOD and have pause "short" or "beat".
 
 DELIVERY AND METADATA
 - narrator_gender must be exactly "male" or "female".
@@ -325,16 +319,17 @@ Output ONLY a JSON object, no markdown, in this exact shape:
 
 
 def build_editor_prompt(draft):
-    return f"""You are a ruthless script editor for viral first-person YouTube Shorts about real human moments. Improve the DRAFT below and return the improved version.
+    return f"""You are a ruthless script editor for viral YouTube Shorts about real human moments. Improve the DRAFT below and return the improved version.
 
 EDIT GOALS, in this order
 1. Make the hook (line 1) sharper, more specific and more devastating. 6 to 14 words.
 2. Cut filler. Delete any line that does not add a NEW specific detail or move the story forward.
 3. Replace generic words with concrete, specific details.
-4. Show, do not tell. Replace any statement of feeling with what the narrator sees, hears or does.
+4. Show, do not tell. Replace any statement of feeling with what the person sees, hears or does.
 5. Every line is ONE complete thought. Keep each line's "pause" (none, short, beat, long).
-6. CRITICAL: Make sure every line ends with a PERIOD (.) or a QUESTION MARK (?) if it's a literal question. NEVER end a line with a comma just to force a pause. If a line ends with a comma, change it to a period so the voice drops its pitch.
-7. Keep the core idea and twist. Keep one narrator, 125 to 155 words, 8 to 12 lines.
+6. CRITICAL PERSPECTIVE CHECK: Ensure the script is told by a 1st-person narrator ("I", "me", "my") who is recounting a story about a 3rd-person subject ("He", "She", "They", or a specific name like Joshua). The narrator is a witness/friend, NOT the main character of the drama. If the story reads like a direct letter to an ex, rewrite it so the narrator is observing the situation from the outside looking in.
+7. CRITICAL PUNCTUATION CHECK: Make sure every line ends with a PERIOD (.) or a QUESTION MARK (?) if it's a literal question. NEVER end a line with a comma just to force a pause. If a line ends with a comma, change it to a period so the voice drops its pitch.
+8. Keep the core idea and twist. Keep one narrator, 125 to 155 words, 8 to 12 lines.
 
 Return ONLY the improved JSON object in exactly the same shape as the draft. No markdown.
 
@@ -381,7 +376,6 @@ def polish_delivery(lines):
     lines[-1]["pause"] = "short"
     
     # FIX UPTALK: If a line has a pause, it MUST end with a period. 
-    # Commas force edge-tts to raise pitch.
     for l in lines[1:-1]:
         if l["text"].endswith((",", "—", "-", ";", ":")) and l["pause"] != "none":
             l["text"] = l["text"].rstrip(",— -;:") + "."
