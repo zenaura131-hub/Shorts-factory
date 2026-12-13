@@ -1,5 +1,5 @@
 
-"""Daily media task v2.
+"""Daily media task v4 (smooth narration).
 
 story -> editor polish -> fast, pitched voice (loud hook) -> word captions
       -> background made of WHOLE clips (never cut mid-moment) with hook impact sound -> upload.
@@ -8,6 +8,7 @@ Everything is tunable with GitHub Variables (Settings > Secrets and variables > 
   VOICE_RATE   speed boost in percent   (default 12)   e.g. 8 = slightly faster, 20 = much faster
   VOICE_PITCH  pitch shift in Hz        (default 4)    e.g. 0 = normal, 8 = clearly higher
   HOOK_SFX     true/false: impact sound under the first line (default true)
+  PAUSE_SCALE  breath length multiplier (default 1.0)  e.g. 1.3 = longer breaths, 0.8 = tighter
 """
 import asyncio
 import json
@@ -71,10 +72,19 @@ WORK = Path("work")
 STATE = Path("state/history.json")
 MEDIA_DIR = Path("media")
 FONT_DIR = "fonts"
-GAP = 0.14
 TAIL = 0.40
 MIN_WORDS, MAX_WORDS = 90, 210
 MIN_SECONDS, MAX_SECONDS = 15.0, 175.0      # YouTube Shorts allow up to 3 minutes
+
+# Pacing. Each line carries a "pause" (the silence AFTER it). Values in seconds.
+PAUSE_SCALE = env_float("PAUSE_SCALE", 1.0)   # 1.0 = normal, 1.3 = longer breaths, 0.8 = tighter
+PAUSES = {k: v * PAUSE_SCALE for k, v in {"none": 0.10, "short": 0.32, "beat": 0.70, "long": 1.20}.items()}
+GROUP_SPLIT_WORDS = 25      # close a beat-group at its next natural break once it has this many words
+GROUP_MAX_WORDS = 60        # never voice more than this many words in one request
+MAX_RATE_STEP = 10          # neighbouring beats may change speed by at most this many percent
+MAX_PITCH_STEP = 4          # ...and pitch by at most this many Hz
+SILENCE_LEVEL = 250         # samples quieter than this (about -42 dB) count as silence
+GAP_WARN, GAP_FAIL = 0.6, 1.2   # seconds of unplanned silence between words: warn, then fail
 
 
 def log(msg):
@@ -236,7 +246,7 @@ def build_prompt(recent_titles, history):
         "ending": random.choice(ENDINGS),
     }
     avoid = "; ".join(recent_titles[-15:]) or "none yet"
-    prompt = f"""You are an elite horror storyteller who writes for YouTube Shorts. ONE narrator reads your story aloud, fast, over rapidly cutting video. It must hook in the first second and never let go. Write ONE original fictional story.
+    prompt = f"""You are an elite horror storyteller who writes for YouTube Shorts. ONE narrator reads your story aloud, fast, over a satisfying background video. It must hook in the first second and never let go. Write ONE original fictional story.
 
 THIS STORY'S DNA
 - Genre: {dna['genre']}
@@ -256,7 +266,7 @@ THE HOOK (line 1) is the most important line
 - It opens a question the viewer needs answered (why? what happens if I do?).
 - Never start with a greeting, "so", "okay", "let me tell you", "this is a story" or "have you ever". Never end line 1 with "...".
 
-STRUCTURE (125 to 155 words in total, 11 to 14 lines)
+STRUCTURE (125 to 155 words in total, 8 to 12 lines)
 1. HOOK (line 1).
 2. GROUNDING (lines 2 to 3): who and where, with one vivid, specific detail. Move fast.
 3. ESCALATION (lines 4 to 8): every line or two adds a NEW and more disturbing detail. Use the rule of three: normal, weird, wrong. Never repeat an earlier beat.
@@ -264,12 +274,18 @@ STRUCTURE (125 to 155 words in total, 11 to 14 lines)
 5. TWIST and LAST LINE (final 1 to 2 lines): deliver the twist, then end with the ending style above. When possible the last line echoes the hook, so the Short loops back into its first line on replay.
 
 WRITING CRAFT
-- Written to be HEARD at speed: short punchy lines of 4 to 14 words. Mix a few 3 to 6 word punches with longer lines. Natural spoken English with contractions.
+- Written to be HEARD at speed. Natural spoken English with contractions. Short sentences, commas for small breaths, no tongue-twisters.
 - Be specific. Exact times (3:07 a.m.), numbers, objects, sounds, smells, textures. Specific beats generic every time.
 - Show, do not tell. Never write "I was scared" or "it was creepy". Show what the narrator sees, hears and does.
 - Imply, do not explain. Keep the most frightening thing half-seen. Never explain the twist.
 - Keep one consistent tense. Do not start more than two lines in a row with the same word.
 - Banned cliches: "little did I know", "suddenly", "shivers down my spine", "blood ran cold", "heart pounded", "dark and stormy night", "I never believed in ghosts", "to this day", "pitch black", "sent a chill".
+
+LINES, PAUSES AND ENDINGS (this controls how the narrator sounds, so follow it exactly)
+- Write by THOUGHT, not by sentence. One line is one complete thought of 1 to 3 short sentences said in one breath, 6 to 22 words. Example: "Don't walk through that door, because something is waiting inside." is ONE line, not two. Start a new line only when the story changes beat.
+- Every line has a "pause", the silence AFTER it: "none" (the thought runs straight into the next line), "short" (the default), "beat" (a dramatic breath, at most 3 in the story), "long" (a heavy silence, at most 1, only right before the twist or the punchline).
+- Line endings: a line that continues into the next ends with a comma, a dash or "...". Use "..." at most once in the whole story. Only a line that closes a beat ends with a period. No more than a third of the lines end in a period. Use "?" for a real question.
+- Expressive marks, used rarely: "!" at most once per three lines; ALL-CAPS for at most 2 words in the whole story, only on the one word that carries the meaning; a dash for a sharp interruption. Never write stage directions such as [whisper] or (softly).
 
 SAFETY
 Original story only: no real people, real brands or real news events. Safe for general audiences: no sexual content, no children or minors in danger, no graphic violence or gore, no self-harm, no drugs, no hate. The fear comes from atmosphere and the unknown.
@@ -284,7 +300,7 @@ DELIVERY AND METADATA
 
 Output ONLY a JSON object, no markdown, in this exact shape:
 {{"title": "...", "summary": "...", "hashtags": ["a","b","c"], "keywords": ["..."], "narrator_gender": "male",
- "script": [{{"text": "...", "emotion": "shout"}}]}}"""
+ "script": [{{"text": "...", "emotion": "shout", "pause": "short"}}]}}"""
     return prompt, dna
 
 
@@ -296,9 +312,9 @@ EDIT GOALS, in this order
 2. Cut filler. Delete any line that does not add a NEW unsettling detail or move the story forward.
 3. Replace generic words (scary, creepy, weird, strange, thing) with concrete, specific details (times, numbers, sounds, smells, objects).
 4. Show, do not tell. Replace any statement of fear with what the narrator sees, hears or does.
-5. Every line is 4 to 14 words and sounds natural when spoken fast.
+5. Every line is ONE complete thought of 6 to 22 words, said in one breath. Merge two short lines that are really one thought. Keep each line's "pause" (none, short, beat, long: at most 3 beats and 1 long). Continuing lines end with a comma, dash or "...". Only a line that closes a beat ends with a period.
 6. Make the last line land hard. Where possible it echoes the hook so the Short loops.
-7. Keep the core idea and twist. Keep one narrator, the same safety rules (no gore, no sexual content, no minors in danger, no self-harm), 125 to 155 words, 11 to 14 lines.
+7. Keep the core idea and twist. Keep one narrator, the same safety rules (no gore, no sexual content, no minors in danger, no self-harm), 125 to 155 words, 8 to 12 lines.
 8. Do not use these cliches: "little did I know", "suddenly", "shivers down my spine", "blood ran cold", "heart pounded", "to this day", "pitch black".
 
 Keep line 1's emotion as "shout". Other emotions must be one of: {', '.join(EMOTIONS)}.
@@ -321,9 +337,49 @@ def extract_json(text):
 
 
 def clean_text(t):
-    t = re.sub(r"[\U00010000-\U0010ffff]", "", str(t))
+    t = re.sub(r"\[[^\]]{0,40}\]", " ", str(t))                # [whisper], [sfx: ...] are never spoken
+    t = re.sub(r"[\U00010000-\U0010ffff]", "", t)
     t = re.sub(r"[*_#`~<>{}\\|\[\]]", "", t)
-    return re.sub(r"\s+", " ", t).strip()
+    t = re.sub(r"\s+", " ", t).strip()
+    return re.sub(r"\s+([.,!?;:])", r"\1", t)              # no stray space left where a marker was removed
+
+
+def polish_delivery(lines):
+    """Automatic fixes so the narrator flows. Pauses, shouts and CAPS stay rare, and a thought
+    that continues never ends in a full stop (which would make the voice drop and fade)."""
+    n = len(lines)
+    if lines[0]["pause"] == "long":
+        lines[0]["pause"] = "beat"
+    if lines[0]["pause"] == "none":
+        lines[0]["pause"] = "short"
+    longs, big = 0, (1 if lines[0]["pause"] == "beat" else 0)
+    for l in lines[1:]:
+        if l["pause"] == "long":
+            longs += 1
+            if longs > 2:
+                l["pause"] = "beat"
+        if l["pause"] in ("beat", "long"):
+            big += 1
+            if big > 4:
+                l["pause"] = "short"
+    lines[-1]["pause"] = "short"
+    for l in lines[:-1]:
+        if l["pause"] == "none" and l["text"].endswith("."):
+            l["text"] = l["text"][:-1] + ","
+    allowed, seen = max(1, n // 3), 0
+    for l in lines[1:]:
+        if "!" in l["text"]:
+            seen += 1
+            if seen > allowed:
+                l["text"] = l["text"].replace("!", ".")
+    caps = 0
+
+    def soften(m):
+        nonlocal caps
+        caps += 1
+        return m.group(0) if caps <= 2 else m.group(0).lower()
+    for l in lines:
+        l["text"] = re.sub(r"\b[A-Z]{2,}\b", soften, l["text"])
 
 
 def validate_script(d, recent_titles):
@@ -344,7 +400,9 @@ def validate_script(d, recent_titles):
         label = re.match(r"^([A-Z][a-z]{1,14}):\s", text)
         if label and label.group(1).lower() not in OK_LABELS:
             raise ValueError("line starts with a speaker label (must be one narrator)")
-        lines.append({"text": text, "emotion": emo if emo in EMOTIONS else "neutral"})
+        pause = str(ln.get("pause", "short")).lower()
+        lines.append({"text": text, "emotion": emo if emo in EMOTIONS else "neutral",
+                      "pause": pause if pause in PAUSES else "short"})
     if not 8 <= len(lines) <= 20:
         raise ValueError("line count out of range")
     hook = lines[0]["text"]
@@ -373,6 +431,7 @@ def validate_script(d, recent_titles):
             if seen_extra:
                 l["emotion"] = "shocked"
             seen_extra = True
+    polish_delivery(lines)
     return {
         "title": title,
         "summary": clean_text(d.get("summary", ""))[:300],
@@ -466,23 +525,31 @@ def mp3_to_wav(src, dst):
          "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(dst)])
 
 
-def voice_params(emotion, safe=False):
-    """Return (rate, pitch, volume) strings for edge-tts. safe=True drops the loudness change."""
+def preset(emotion):
+    """(rate %, pitch Hz, volume %) for an emotion, on top of the global speed and pitch."""
     r, p, v = EMOTION_OFFSETS.get(emotion, EMOTION_OFFSETS["neutral"])
-    rate = max(-50, min(60, VOICE_RATE + r))
-    pitch = max(-30, min(40, VOICE_PITCH + p))
-    vol = 0 if safe else max(-60, min(60, v))
-    return f"{rate:+d}%", f"{pitch:+d}Hz", f"{vol:+d}%"
+    return (max(-50, min(60, VOICE_RATE + r)), max(-30, min(40, VOICE_PITCH + p)), max(-60, min(60, v)))
 
 
-async def tts_line(text, voice, emotion, out_mp3):
+def smooth(params, prev):
+    """Limit how far speed and pitch may jump from the previous beat, so emotion moves in steps."""
+    if prev is None:
+        return params
+    r, p, v = params
+    r = max(prev[0] - MAX_RATE_STEP, min(prev[0] + MAX_RATE_STEP, r))
+    p = max(prev[1] - MAX_PITCH_STEP, min(prev[1] + MAX_PITCH_STEP, p))
+    return (r, p, v)
+
+
+async def tts_line(text, voice, params, out_mp3):
     import edge_tts
+    rate, pitch, vol = params
     last = None
     for attempt in range(4):
-        rate, pitch, vol = voice_params(emotion, safe=attempt >= 2)
+        v = 0 if attempt >= 2 else vol          # the last two tries drop the loudness change
         try:
-            com = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch,
-                                       volume=vol, boundary="WordBoundary")
+            com = edge_tts.Communicate(text, voice, rate=f"{rate:+d}%", pitch=f"{pitch:+d}Hz",
+                                       volume=f"{v:+d}%", boundary="WordBoundary")
             words, got_audio = [], False
             with open(out_mp3, "wb") as f:
                 async for ch in com.stream():
@@ -518,33 +585,114 @@ def even_words(text, dur):
     return [(w, i * step, step * 0.9) for i, w in enumerate(ws)]
 
 
+def plan_groups(lines):
+    """Group lines into beats that are voiced together in ONE request, so the voice plans its
+    pitch across the whole beat instead of restarting on every line. Returns lists of line indexes.
+    A beat closes after a 'beat' or 'long' pause, after ~25 words at a natural break, or at 60 words.
+    The shouted hook, and any other shout, always stand alone."""
+    groups, cur, words = [], [], 0
+    for i, ln in enumerate(lines):
+        if ln["emotion"] == "shout":
+            if cur:
+                groups.append(cur)
+            groups.append([i])
+            cur, words = [], 0
+            continue
+        cur.append(i)
+        words += len(ln["text"].split())
+        if (ln["pause"] in ("beat", "long") or (ln["pause"] != "none" and words >= GROUP_SPLIT_WORDS)
+                or words >= GROUP_MAX_WORDS):
+            groups.append(cur)
+            cur, words = [], 0
+    if cur:
+        groups.append(cur)
+    return groups
+
+
+def trim_silence(data, rate):
+    """Cut the quiet lead-in and tail that every clip carries, and fade the edges (12 ms) so joins
+    never click. Returns (pcm bytes, seconds removed from the start)."""
+    from array import array
+    a = array("h")
+    a.frombytes(data)
+    if sys.byteorder == "big":
+        a.byteswap()
+    n = len(a)
+    first = next((i for i in range(n) if abs(a[i]) > SILENCE_LEVEL), None)
+    if first is None:
+        return data, 0.0
+    last = next(i for i in range(n - 1, -1, -1) if abs(a[i]) > SILENCE_LEVEL)
+    start = max(0, first - int(0.02 * rate))
+    end = min(n, last + int(0.08 * rate))
+    b = a[start:end]
+    fade = min(int(0.012 * rate), len(b) // 2)
+    for i in range(fade):
+        g = i / fade
+        b[i] = int(b[i] * g)
+        b[len(b) - 1 - i] = int(b[len(b) - 1 - i] * g)
+    if sys.byteorder == "big":
+        b.byteswap()
+    return b.tobytes(), start / rate
+
+
+def is_emphasis(word):
+    letters = re.sub(r"[^A-Za-z]", "", word)
+    return len(letters) >= 2 and letters.isupper() and letters != "I"
+
+
 async def build_audio(script):
+    """Voice the story beat by beat. Returns (words, total_seconds) and writes work/voiceover.wav."""
     WORK.mkdir(exist_ok=True)
     voice = await pick_voice(script["narrator_gender"])
     log(f"Narrator voice: {voice} (speed +{VOICE_RATE}%, pitch +{VOICE_PITCH}Hz)")
+    lines = script["script"]
+    groups = plan_groups(lines)
+    log(f"Voicing {len(lines)} lines as {len(groups)} beats")
     all_words, frames, rate, cursor = [], [], 48000, 0.0
-    for i, ln in enumerate(script["script"]):
-        log(f"Voice line {i + 1}/{len(script['script'])} ({ln['emotion']})")
-        mp3, wav = WORK / f"line_{i}.mp3", WORK / f"line_{i}.wav"
-        words = await tts_line(ln["text"], voice, ln["emotion"], mp3)
+    planned_gap_after = set()          # word indexes followed by a deliberate pause (beat or long)
+    prev = None
+    for gi, idxs in enumerate(groups):
+        glines = [lines[i] for i in idxs]
+        text = " ".join(l["text"] for l in glines)
+        emotion = Counter(l["emotion"] for l in glines).most_common(1)[0][0]
+        params = preset(emotion)
+        if emotion != "shout":
+            params = smooth(params, prev)
+        prev = None if emotion == "shout" else params
+        log(f"Beat {gi + 1}/{len(groups)} ({emotion}, {len(text.split())} words, "
+            f"speed {params[0]:+d}% pitch {params[1]:+d}Hz)")
+        mp3, wav = WORK / f"beat_{gi}.mp3", WORK / f"beat_{gi}.wav"
+        words = await tts_line(text, voice, params, mp3)
         mp3_to_wav(mp3, wav)
         with wave.open(str(wav), "rb") as w:
             rate = w.getframerate()
-            data = w.readframes(w.getnframes())
-            dur = w.getnframes() / rate
+            raw = w.readframes(w.getnframes())
+        data, lead = trim_silence(raw, rate)
+        dur = len(data) / 2 / rate
         words = [(t.strip(), s, d) for t, s, d in words if re.search(r"\w", t)]
         if not words:
             log("  no word timings returned, spreading words evenly")
-            words = even_words(ln["text"], dur)
-        for t, s, d in words:
-            start = cursor + min(s, dur)
-            end = cursor + min(s + d, dur)
+            words, lead = even_words(text, dur), 0.0
+        expected = [len([w for w in l["text"].split() if re.search(r"\w", w)]) for l in glines]
+        if sum(expected) == len(words):
+            line_of = [i for i, c in zip(idxs, expected) for _ in range(c)]
+        else:
+            log("  word count differs from the script, captions for this beat use one line")
+            line_of = [idxs[0]] * len(words)
+        for (t, s, d), li in zip(words, line_of):
+            start = cursor + min(max(0.0, s - lead), dur)
+            end = cursor + min(max(0.0, s + d - lead), dur)
             all_words.append({"word": t, "start": start, "end": max(end, start + 0.05),
-                              "line": i, "speaker": 0})
+                              "line": li, "speaker": 0, "emph": is_emphasis(t)})
         frames.append(data)
         cursor += dur
-        frames.append(b"\x00" * (int(GAP * rate) * 2))
-        cursor += GAP
+        if gi < len(groups) - 1:
+            tag = glines[-1]["pause"]
+            gap = PAUSES[tag]
+            if tag in ("beat", "long"):
+                planned_gap_after.add(len(all_words) - 1)
+            frames.append(b"\x00" * (int(gap * rate) * 2))
+            cursor += gap
     frames.append(b"\x00" * (int(TAIL * rate) * 2))
     cursor += TAIL
     with wave.open(str(WORK / "voiceover.wav"), "wb") as out:
@@ -552,6 +700,14 @@ async def build_audio(script):
         out.setsampwidth(2)
         out.setframerate(rate)
         out.writeframes(b"".join(frames))
+    gaps = [(all_words[i]["start"] - all_words[i - 1]["end"], i) for i in range(1, len(all_words))
+            if (i - 1) not in planned_gap_after]
+    worst = max(gaps)[0] if gaps else 0.0
+    log(f"Pacing check: longest unplanned gap {worst:.2f}s, {len(planned_gap_after)} planned dramatic pause(s)")
+    if worst > GAP_FAIL:
+        raise RuntimeError(f"dead air of {worst:.2f}s between words (limit {GAP_FAIL}s)")
+    if worst > GAP_WARN:
+        log(f"  warning: a gap over {GAP_WARN}s was not marked as a dramatic pause")
     return all_words, cursor
 
 
@@ -612,7 +768,10 @@ def write_ass(words, path):
             parts = []
             for wj, x in enumerate(chunk):
                 txt = x["word"].upper()
-                parts.append(f"{{\\c{color}}}{txt}{{\\c&HFFFFFF&}}" if wj == wi else txt)
+                if x.get("emph"):
+                    parts.append(f"{{\\c&H0045FF&\\fscx112\\fscy112}}{txt}{{\\c&HFFFFFF&\\fscx100\\fscy100}}")
+                else:
+                    parts.append(f"{{\\c{color}}}{txt}{{\\c&HFFFFFF&}}" if wj == wi else txt)
             pop = "{\\fscx88\\fscy88\\t(0,90,\\fscx100\\fscy100)}" if wi == 0 else ""
             lines.append(f"Dialogue: 0,{ass_time(start)},{ass_time(end)},Default,,0,0,0,,{pop}{' '.join(parts)}\n")
     Path(path).write_text("".join(lines), encoding="utf-8")
