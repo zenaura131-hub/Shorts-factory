@@ -1,16 +1,7 @@
+"""Daily media task v5 (connected narration, life + emotional stories).
 
-"""Daily media task v5 (smooth narration + connected takes).
-
-story -> editor polish -> grouped voice (one take per mood) -> word captions
-      -> whole-clip background with hook knock -> upload.
-
-Tunables (Settings > Secrets and variables > Actions > Variables):
-  VOICE_RATE    speed boost %              (default 8)   e.g. 4 = gentle, 15 = fast
-  VOICE_PITCH   pitch shift Hz             (default 2)   e.g. 0 = normal, 6 = brighter
-  HOOK_SFX      true/false impact knock    (default true)
-  PAUSE_SCALE   breath multiplier          (default 1.15) 0.8 tighter, 1.3 longer
-  GROUP_MODE    "beat" (default) or "line" beat = one take per mood, cut for pauses;
-                                           line = one take per line, for A/B comparison.
+story -> editor polish -> fast, pitched voice (loud hook) -> word captions
+      -> background made of WHOLE clips (never cut mid-moment) with hook impact sound -> upload.
 """
 import asyncio
 import json
@@ -35,13 +26,11 @@ def env_int(name, default):
     except ValueError:
         return default
 
-
 def env_float(name, default):
     try:
         return float((os.getenv(name) or "").strip())
     except ValueError:
         return default
-
 
 def env_bool(name, default):
     raw = (os.getenv(name) or "").strip().lower()
@@ -50,41 +39,39 @@ def env_bool(name, default):
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
-PEXELS_API_KEY = os.getenv("PEXELS_API_KEY", "")
 YT_CLIENT_ID = os.getenv("YOUTUBE_CLIENT_ID", "")
 YT_CLIENT_SECRET = os.getenv("YOUTUBE_CLIENT_SECRET", "")
 YT_REFRESH_TOKEN = os.getenv("YOUTUBE_REFRESH_TOKEN", "")
 
 GEMINI_MODELS = [os.getenv("GEMINI_MODEL")] if os.getenv("GEMINI_MODEL") else [
-    "gemini-2.5-flash", "gemini-2.0-flash"]
+    "gemini-flash-latest", "gemini-3-flash-preview"]
 GROQ_MODELS = [os.getenv("GROQ_MODEL")] if os.getenv("GROQ_MODEL") else [
-    "llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+    "openai/gpt-oss-120b", "qwen/qwen3.6-27b"]
 
 PRIVACY = (os.getenv("PRIVACY") or "private").strip().lower()
 DRY_RUN = (os.getenv("DRY_RUN") or "false").strip().lower() == "true"
 DISCLOSE_SYNTHETIC = env_bool("DISCLOSE_SYNTHETIC", True)
 
-VOICE_RATE = env_int("VOICE_RATE", 8)
+VOICE_RATE = env_int("VOICE_RATE", 10)
 VOICE_PITCH = env_int("VOICE_PITCH", 2)
 SCENE_THRESHOLD = env_float("SCENE_THRESHOLD", 0.4)
 HOOK_SFX = env_bool("HOOK_SFX", True)
-HOOK_BOOST = 1.4
-PAUSE_SCALE = env_float("PAUSE_SCALE", 1.15)
-GROUP_MODE = (os.getenv("GROUP_MODE") or "beat").strip().lower()
-if GROUP_MODE not in ("beat", "line"):
-    GROUP_MODE = "beat"
+HOOK_BOOST = env_float("HOOK_BOOST", 1.25)
+GROUP_MODE = (os.getenv("GROUP_MODE") or "cut").strip().lower()
 
 WORK = Path("work")
 STATE = Path("state/history.json")
-MEDIA_DIR = Path("media")
-ALT_MEDIA_DIR = Path("backgrounds")
+MEDIA_DIRS = [Path("media"), Path("backgrounds")]   # either folder works
 FONT_DIR = "fonts"
 TAIL = 0.40
 MIN_WORDS, MAX_WORDS = 90, 210
 MIN_SECONDS, MAX_SECONDS = 15.0, 175.0
 
+PAUSE_SCALE = env_float("PAUSE_SCALE", 1.0)
 PAUSES = {k: v * PAUSE_SCALE for k, v in {"none": 0.10, "short": 0.32, "beat": 0.70, "long": 1.20}.items()}
-GROUP_MAX_WORDS = 60
+GROUP_MAX_WORDS = 45
+GROUP_RATE_GAP = 8
+GROUP_PITCH_GAP = 4
 MAX_RATE_STEP = 10
 MAX_PITCH_STEP = 4
 SILENCE_LEVEL = 250
@@ -97,106 +84,86 @@ def log(msg):
 
 # ------------------------------------------------------------------ story DNA
 GENRES = [
-    "a first love that ended suddenly",
-    "watching them move on while you're still healing",
-    "a friendship that quietly became more",
-    "the one who got away",
-    "a breakup with no closure",
-    "loving someone you never told",
-    "an almost-love story",
-    "the last conversation before they left",
-    "seeing them happy with someone new",
-    "a promise that was never kept",
-    "growing apart from your person",
-    "the friend who was always there",
-    "a random Tuesday that changed everything",
-    "an ordinary night that turned strange",
-    "a small moment you can't forget",
-    "a conversation with a stranger that stuck with you",
-    "the last day of high school",
-    "a school hallway you'll never forget",
-    "the teacher who believed in you",
-    "the group of friends that felt like home",
-    "a friend who moved away",
-    "a family dinner that changed the way you see them",
-    "a moment at work that made you question everything",
-    "a late-night walk home",
-    "the summer before everything changed",
-    "a bus ride that felt like a movie",
-    "a rainstorm that ruined the plan but saved the day",
-    "a song that takes you back to one specific moment",
-    "a text message you read a hundred times",
-    "the year you learned what you actually wanted",
-    "the day you decided to stop pretending",
-    "a stranger who was kind at the exact right moment",
-    "a moment of loneliness that felt permanent",
-    "learning to be okay alone",
-    "a moment of finally letting go",
-    "the realization that you've changed",
-    "a place that no longer feels like home",
-    "a friendship that faded for no reason",
-    "a person you miss but wouldn't call",
-    "a chapter you had to close",
+    "a first love that ended suddenly", "watching them move on while you're still healing",
+    "loving someone who chose someone else", "a situationship that broke you slowly",
+    "the one who got away", "a friendship that quietly became more",
+    "the last conversation before they left", "a breakup with no closure",
+    "seeing them happy with someone new", "a promise that was never kept",
+    "growing apart from your person", "an unrequited love that lasted years",
+    "an almost-love story", "the moment you knew it was over",
+    "a friendship that quietly ended", "losing a best friend with no reason",
+    "the group that slowly stopped texting", "a friendship that changed after one night",
+    "the friend who knew you before you changed", "the friend you'd take a bullet for",
+    "the last day of school, quietly", "a teacher who saw you",
+    "a moment in the hallway you still think about", "the friend group that didn't survive graduation",
+    "the version of you in that classroom", "a random Tuesday that changed everything",
+    "an ordinary night that you still think about", "a small decision that changed your life",
+    "the day you stopped trying", "the moment you forgave yourself",
+    "a stranger who changed your day", "the version of you that no longer exists",
+    "a place that no longer feels like home", "a phone call you'll never forget",
+    "the ordinary day you'll remember forever", "the last time you did something you'd done a thousand times",
+    "leaving a city you loved", "the realization that time moves faster than you do",
+    "the moment you realized your parents were people", "growing up in a small town",
+    "a conversation with your younger self", "the last night before everything was different",
+    "a family dinner where something shifted", "the day you moved out of your childhood home",
 ]
 SETTINGS = [
-    "a rainy city sidewalk",
-    "an empty apartment after they moved out",
-    "the coffee shop where you first met",
-    "a shared bedroom that no longer smells like them",
-    "a phone screen at 3am, typing and deleting a message",
-    "a wedding you weren't invited to",
-    "a train ride home from saying goodbye",
-    "a bedroom with a photo still on the wall",
-    "a city you moved to for them",
-    "a party where you see them again",
-    "an old photo album on a shelf",
-    "a playlist you can't delete",
-    "their favorite restaurant, alone",
-    "an old jacket still hanging in your closet",
-    "a call that goes straight to voicemail",
-    "the parking lot outside their new place",
-    "a shared apartment the day before the lease ends",
-    "the last bus home on a Tuesday",
-    "the passenger side of their car",
-    "a rooftop at sunset",
-    "a school hallway at 3:07 p.m.",
-    "the back seat of your friend's car",
-    "a family dining table on a Sunday",
-    "a job site at the end of a long shift",
-    "a gas station at 11:58 p.m.",
-    "a hospital waiting room",
-    "a family dinner where you're both pretending",
+    "a rainy city sidewalk", "an empty apartment after they moved out",
+    "the coffee shop where you first met", "a shared bedroom that no longer smells like them",
+    "a phone screen at 3am, typing and deleting a message", "a wedding you weren't invited to",
+    "a train ride home from saying goodbye", "a bedroom with a photo still on the wall",
+    "a city you moved to for them", "a party where you see them again",
+    "an old photo album on a shelf", "a playlist you can't delete",
+    "their favorite restaurant, alone", "an old jacket still hanging in your closet",
+    "a call that goes straight to voicemail", "the last bus home on a Tuesday",
+    "the passenger side of their car", "a rooftop at sunset",
+    "the hallway of your old high school", "a corner store at 1am",
+    "the back seat of a friend's car", "the kitchen of your childhood home",
+    "a park bench you always sat at", "a group chat that went quiet",
+    "a late-night drive with no destination", "a restaurant that closed down",
+    "the porch of your parents' house", "a bus stop in the rain",
+    "the last row of a movie theater", "an empty classroom after the bell",
+    "a street you walked every day for years", "an old library you used to study in",
+    "a corner store on a Tuesday night", "a friend's kitchen at 2am",
+    "a parking lot outside a closing store", "a long car ride in silence",
 ]
 HOOK_STYLES = [
     "A confession: \"I loved someone for <specific time> and they never knew.\"",
-    "A quiet, devastating observation: \"<Something normal> — and that's when I knew.\"",
+    "A quiet observation: \"<Something normal> — and that's when I knew.\"",
     "A phrase you said: \"I said '<exact words>' and meant it. They didn't.\"",
-    "A count: \"<Number> days since <specific thing>. I stopped counting.\"",
-    "A contradiction: \"Everyone said we were perfect. We weren't.\"",
-    "A specific sensory memory from one moment: \"<A tiny detail from a single memory>.\"",
+    "A count: \"<Number> <days/weeks/years> since <specific thing>. I stopped counting.\"",
+    "A contradiction: \"Everyone said <comforting claim>. They were wrong.\"",
+    "A specific sensory detail from one small memory: \"<A tiny, ordinary thing from that day>.\"",
     "A realization: \"The worst part wasn't <expected thing>. It was <the real thing>.\"",
-    "A painful question the viewer relates to: \"<A question the reader has asked themselves>?\"",
-    "A direct address: \"If you're still waiting for their text back, this is for you.\"",
-    "A small, specific confession: \"I still have their <specific object>.\"",
+    "A painful question: \"<A question the viewer has asked themselves>?\"",
+    "A direct address to the viewer: \"If you're still <specific relatable thing>, this is for you.\"",
+    "A small confession: \"I still have <specific ordinary object>.\"",
+    "A memory that starts ordinary: \"It was a <specific weekday>. Nothing was supposed to happen.\"",
+    "A small moment that meant everything to you: \"<Small moment>. They don't even remember it.\"",
+    "A goodbye you didn't know was one: \"I didn't know it was the last time.\"",
+    "A friend memory: \"I had a friend who <specific thing>. We don't talk anymore.\"",
+    "A specific time and moment: \"<Exact time>. <Small, specific moment>.\"",
+    "An ordinary detail that broke you: \"<Small ordinary thing> — and I haven't been the same since.\"",
+    "A question you asked yourself: \"When did we stop <specific thing we used to do>?\"",
 ]
 TWISTS = [
     "the narrator was the one who ended it, and only now realizes they regret it",
     "the person they loved reached out on the exact day the narrator stopped waiting",
-    "the narrator was wrong about who ended things",
-    "the person they loved was going through the same pain, silently",
     "the friend who 'warned' the narrator was secretly in love with them",
     "the narrator pushed them away, and only now sees it",
-    "the person they're grieving is still alive and just moved on",
-    "the breakup was the best thing that ever happened to the narrator",
-    "the narrator is hearing their ex say the exact words they once said to someone else",
     "the relationship wasn't as perfect as the narrator remembers it",
     "the narrator never actually told them how they felt",
     "the message they wrote was never sent",
-    "the narrator and their ex are both healing, at the same speed, in different cities",
-    "the ordinary Tuesday was the last ordinary one they'd ever have together",
-    "the friend who seemed fine was the one who needed the narrator most",
-    "the narrator's memory of that day is the version they invented to survive it",
-    "the stranger remembered the narrator for years after that one small kindness",
+    "the memory is more beautiful now than the moment ever was",
+    "the narrator was the friend who disappeared",
+    "the moment wasn't about the other person at all",
+    "the ordinary day was the last normal one",
+    "the person the narrator was trying to impress never even noticed",
+    "the change happened slowly and they only noticed it at the end",
+    "the 'small moment' was the whole point",
+    "the narrator was grieving a version of themselves, not the other person",
+    "the other person was going through the same thing, silently, at the same time",
+    "the narrator was the one everyone was worried about",
 ]
 ENDINGS = [
     "a last line that quietly accepts what happened",
@@ -205,34 +172,25 @@ ENDINGS = [
     "a last line addressed to the person they loved, or to the viewer",
     "a last line that reveals they still aren't over it",
     "a last line that shows a small, real sign of moving on",
+    "a last line that admits the truth they'd been avoiding",
+    "a last line that reframes the whole story with one word",
 ]
 FORMATS = [
-    "a confession spoken directly to the viewer",
-    "a letter written to the person you loved",
-    "a story told in past tense, calm and precise",
-    "a story told in present tense as it's relived",
-    "a series of moments strung together like a memory",
-    "a direct address to the person who broke you",
-    "a quiet, level account of the end",
-    "a story told backwards, from the end to the beginning",
+    "a confession spoken directly to the viewer", "a story told in past tense, calm and precise",
+    "a story told in present tense as it's relived", "a series of moments strung together like a memory",
+    "a direct address to the person who broke you", "a quiet, level account of the end",
+    "a story told backwards, from the end to the beginning", "a diary entry",
+    "a voice memo the narrator is replaying",
 ]
-EMOTIONS = ["neutral", "sad", "tender", "reflective", "broken", "nervous",
-            "whisper", "shout", "happy", "angry", "shocked"]
-OK_LABELS = {"rule", "note", "warning", "sign", "update", "reminder", "remember", "important",
+EMOTIONS = ["neutral", "nervous", "sad", "whisper", "shout", "happy",
+            "tender", "broken", "reflective", "angry", "nostalgic", "hopeful"]
+OK_LABELS = {"rule", "rules", "note", "warning", "sign", "update", "reminder", "remember", "important",
              "caution", "tip", "fact", "day", "night", "step", "number", "last", "first", "second", "third"}
 
 EMOTION_OFFSETS = {
-    "neutral":    (0,   0,   0),
-    "angry":      (4,   -2,  12),
-    "nervous":    (6,   3,   0),
-    "sad":        (-10, -4,  -5),
-    "shocked":    (3,   6,   10),
-    "happy":      (4,   3,   4),
-    "whisper":    (-6,  -1,  -25),
-    "shout":      (4,   8,   25),
-    "tender":     (-4,  -2,  -8),
-    "broken":     (-12, -6,  -10),
-    "reflective": (-6,  -2,  -3),
+    "neutral": (0, 0, 0), "nervous": (6, 3, 0), "sad": (-10, -4, -5), "whisper": (-6, -1, -25),
+    "shout": (4, 8, 25), "happy": (4, 3, 4), "tender": (-4, -2, -8), "broken": (-12, -6, -10),
+    "reflective": (-6, -2, -3), "angry": (4, -2, 12), "nostalgic": (-8, -3, -5), "hopeful": (2, 2, 3),
 }
 
 MALE_VOICES = ["en-US-GuyNeural", "en-US-ChristopherNeural", "en-US-EricNeural",
@@ -246,17 +204,13 @@ BLOCKLIST = re.compile(
     r"decapitat\w*|beheaded|tortur\w*)\b", re.I)
 
 CLICHES = re.compile(
-    r"(little did i know|butterflies? in my stomach|in that moment|couldn't help but|"
-    r"felt like forever|the one that got away|my heart shattered|a piece of me died|"
-    r"shivers? (ran )?down|chill (ran|went) down|blood ran cold|heart pounded|"
-    r"heart skipped|dark and stormy|never believed in ghosts|to this day|pitch[- ]black|"
-    r"sent a chill|my blood froze|a sense of dread)", re.I)
+    r"(little did i know|butterflies in my stomach|in that moment|i couldn't help but|"
+    r"it felt like forever|the one that got away|my heart shattered|a piece of me died|"
+    r"butterflies in my chest|on top of the world|everything happens for a reason|"
+    r"time heals all wounds|head over heels|walking on air|heart skipped a beat|"
+    r"heart pounded|sent chills down|shivers down my spine|blood ran cold|"
+    r"to this day|i never believed)", re.I)
 BAD_OPENERS = re.compile(r"^(hey|hi|hello|welcome|so|okay|ok|alright|have you ever|let me tell you|this is a story)\b", re.I)
-
-PEXELS_QUERIES = ["rain on window", "city at night", "ocean waves", "sunset clouds",
-                  "coffee steam", "walking away", "street lights", "rain on car",
-                  "foggy morning", "clouds moving", "candle flame", "night sky",
-                  "train window", "autumn leaves", "snow falling"]
 
 
 # ------------------------------------------------------------------ history
@@ -266,15 +220,12 @@ def load_history():
     except Exception:
         return []
 
-
 def save_history(history):
     STATE.parent.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(history[-300:], indent=1))
 
-
 def words_of(text):
     return set(re.findall(r"[a-z']+", text.lower()))
-
 
 def too_similar(title, recent_titles):
     a = words_of(title)
@@ -283,7 +234,6 @@ def too_similar(title, recent_titles):
         if a and b and len(a & b) / len(a | b) > 0.6:
             return True
     return False
-
 
 def pick_fresh(pool, recent):
     fresh = [p for p in pool if p not in recent]
@@ -301,88 +251,100 @@ def build_prompt(recent_titles, history):
         "ending": random.choice(ENDINGS),
     }
     avoid = "; ".join(recent_titles[-15:]) or "none yet"
-    prompt = f"""You are an elite first-person storyteller who writes for YouTube Shorts. ONE narrator reads your story aloud, calm and precise, over a soft background video. It must hook in the first second and never let go. Write ONE original first-person story.
+    prompt = f"""You are an elite first-person storyteller who writes for YouTube Shorts. ONE narrator reads your story aloud, calm and precise, over a soft background video. It must hook in the first second and never let go. Write ONE original, fictional, first-person story about a real human moment.
+
+WHAT THE STORY IS
+A small, specific, true-feeling moment from a real life. The kind of thing a real person would post at 2am. It can be about:
+- Love: falling, breaking, healing, watching someone move on, almost-love, losing someone.
+- Friendship: drifting apart, one perfect moment, the friend you lost, the friend who stayed.
+- School: the last day, a hallway moment, the teacher who saw you, the group that didn't survive.
+- Family: a small fight, a quiet realisation, the moment you saw your parents as people.
+- Everyday life: a random Tuesday, a night that felt like nothing, a small decision that changed everything.
+- Ordinary moments that turned out not to be ordinary.
+
+REQUIRED: choose the tone that fits {dna['genre']} — do NOT force it into a romance if the genre is about friendship, school, family, or an ordinary day.
 
 THIS STORY'S DNA
 - Genre: {dna['genre']}
 - Setting: {dna['setting']}
-- Story format: {dna['format']}
+- Format: {dna['format']}
 - Hook pattern: {dna['hook']}
 - Emotional twist: {dna['twist']}
 - Ending: {dna['ending']}
 - Do NOT reuse the topic, names or ideas of these recent titles: {avoid}
 
-THE STORY
-One narrator, first person (I, me, my). A real, specific, small moment that feels like memory. Could be love, a random Tuesday, a school hallway, a group of friends, a family dinner, a job that broke you, a stranger who was kind at the right moment, the year you learned what you actually wanted. The best ones feel like the viewer's own memory. Specific objects, times, small details — "a Tuesday in October" beats "one day", "the passenger seat of his Corolla" beats "his car".
-
 THE NARRATOR
-One person, first person. The narrator may address "you" (the person the story is about, or the viewer). No other speakers, no back-and-forth dialogue, no "Name:" before lines. A short quoted phrase inside a line is fine.
+One person, first person (I, me, my). The narrator may address "you" (a specific person, or the viewer). No other speakers, no back-and-forth dialogue, no "Name:" before lines. A short quoted phrase inside a line is fine.
 
-THE HOOK (line 1) — most important line
+THE HOOK (line 1) — the most important line
 - Spoken right at the start, before the viewer can scroll.
-- 6 to 14 words. ONE complete, specific, devastating statement. Concrete nouns.
+- 6 to 14 words. ONE complete, specific, devastating, or quietly resonant statement.
 - It must make the viewer feel seen: "that's me" or "I know exactly who this is about."
-- Quiet and precise can hit harder than loud. "I loved someone for six years and they never knew." beats "SHE LEFT ME!!"
+- Quiet and precise can hit harder than loud. "I loved someone for six years and they never knew." beats "SHE LEFT ME!!" — and "It was a Tuesday. Nothing was supposed to happen." hits just as hard.
 - Never start with a greeting, "so", "okay", "let me tell you", "this is a story", or "have you ever". Never end line 1 with "...".
 
-STRUCTURE (125 to 155 words total, 8 to 12 lines)
+STRUCTURE (125 to 155 words in total, 8 to 12 lines)
 1. HOOK (line 1) — the devastating statement.
-2. GROUNDING (lines 2-3) — who, when, where, one vivid specific memory-detail. Move fast.
-3. THE BUILD (lines 4-8) — small specific moments that escalate. The hopeful early days, the first hairline crack, the exact moment you knew. Show, don't tell. Never repeat a beat.
+2. GROUNDING (lines 2-3) — who, when, where, plus one vivid specific memory-detail. Move fast.
+3. THE BUILD (lines 4-8) — small, specific moments that escalate. The hopeful early part, the first hairline crack, the exact moment you knew. Show, don't tell. Never repeat a beat.
 4. THE TURN (lines 9-10) — the realization, the end, or the truth you couldn't see then.
 5. TWIST + LAST LINE (final 1-2 lines) — deliver the twist, then land the ending. When possible, echo the hook so the Short loops on replay.
 
 WRITING CRAFT
 - Written to be HEARD. Natural spoken English with contractions. Short sentences, commas for small breaths, no tongue-twisters.
-- Be specific. Exact dates, times, objects, names of songs, colors, weather, what was on the radio.
+- Be specific. Exact dates, times, objects, songs, colours, weather. "A Tuesday in October" beats "one day". "She ordered a chai, not a coffee" beats "she always ordered the same thing".
 - Show, do not tell. Never write "I was sad" or "I was heartbroken". Show what the narrator sees, hears, and does.
 - Imply, do not explain. Keep the deepest feeling half-stated. Never explain the twist.
 - Keep one consistent tense. Do not start more than two lines in a row with the same word.
-- Banned cliches: "little did I know", "butterflies in my stomach", "in that moment", "I couldn't help but", "it felt like forever", "the one that got away", "my heart shattered", "a piece of me died".
+- Banned cliches: "little did I know", "butterflies in my stomach", "in that moment", "I couldn't help but", "it felt like forever", "the one that got away", "my heart shattered", "a piece of me died", "time heals all wounds", "everything happens for a reason", "I was on top of the world".
 
 LINES, PAUSES AND ENDINGS (this controls how the narrator sounds, so follow it exactly)
 - Write by THOUGHT, not by sentence. One line is one complete beat of meaning, 6 to 22 words. A line may contain several short sentences — the narrator pauses naturally inside a line. Do NOT split a smooth sentence into two lines just to add pauses.
 - Every line has a "pause": the silence AFTER it, before the next line.
-  * "none"   = the thought is still being built. The next line completes it. Use ONLY for mid-sentence continuations and cliffhangers: "I opened the door —" / "nothing." No silence is inserted. If in doubt, do NOT use "none".
+  * "none"   = the thought is still being built; the next line completes it. Use ONLY for mid-sentence continuations and cliffhangers: "I opened the door —" / "nothing." No silence is inserted. If in doubt, do NOT use "none".
   * "short"  = the default. A brief breath between two related thoughts (~0.3s).
   * "beat"   = a dramatic pause that lets the listener feel what was just said (~0.7s). At most 4 in the whole story. Use it for the second half of a two-part reveal.
   * "long"   = a heavy silence (~1.2s). At most 1 in the whole story. Only right before the single most important line.
-- TWO-PART REVEALS: If line B lands as the punchline of line A (e.g. "I said I was fine." / "I wasn't." OR "She said she'd call." / "She never did."), line A MUST have pause "short" or "beat". Never "none". Never merge them into one long line — split them so the two halves hit separately.
+- TWO-PART REVEALS: If line B lands as the punchline of line A (for example "I said I was fine." / "I wasn't." OR "Whenever you pass the hospital" / "don't turn back." OR "She said she'd call." / "She never did."), line A MUST have pause "short" or "beat". Never "none". Never merge them into one long line — split them so the two halves hit separately:
+  BAD:  {{"text": "Whenever you pass the hospital, don't turn back.", "pause": "short"}}
+  GOOD: {{"text": "Whenever you pass the hospital.", "pause": "beat"}} + {{"text": "Don't turn back.", "pause": "short"}}
 - Vary pause types. A story where every line is "short" feels monotone. Aim for mostly "short" with 2-3 well-placed "beat" and 0-1 "long".
 - Line endings: a line with pause "none" ends with a comma, a dash or "..." (it continues into the next line). A line that closes a beat ends with a period. No more than a third of the lines end in a period. Use "?" for a real question.
 - Expressive marks, used rarely: "!" at most once per three lines; ALL-CAPS for at most 2 words total, only on the one word that carries the emotional meaning; a dash for a sharp interruption. Never write stage directions such as [whisper] or (softly).
 
 SAFETY
-Original story only: no real people, real brands or real news events. Safe for general audiences: no sexual content, no minors in romantic or intimate situations, no graphic self-harm or suicide depiction, no drugs, no hate. The feeling comes from honesty and specificity, not shock.
+Original story only: no real people, real brands, or real news events. Safe for general audiences: no sexual content, no minors in romantic or intimate situations, no graphic self-harm or suicide depiction, no drugs, no hate, no violence. The feeling comes from honesty and specificity, not shock.
 
 DELIVERY AND METADATA
 - narrator_gender must be exactly "male" or "female".
-- Each line has an emotion, one of: {', '.join(EMOTIONS)}. Match the emotion to what the line is doing. Use "sad", "tender", "broken" or "reflective" for the hook if it is quiet and precise. Use "shout" only if the line is a genuine cry of emotion, and at most once after line 1.
+- Each line has an emotion, one of: {', '.join(EMOTIONS)}. Match the emotion to what the line is doing. Use "sad", "tender", "broken", "reflective", "nostalgic", or "hopeful" freely. Use "shout" only if the line is a genuine cry of emotion, and at most once after line 1. Use "whisper" for the quietest, most vulnerable line.
 - title: honest and intriguing, max 70 characters, no emoji, no hashtags, no ALL CAPS.
-- summary: 2 natural sentences, max 250 characters, mention the situation but do not reveal the twist.
+- summary: 2 natural sentences, max 250 characters. Mention the situation but do not reveal the twist.
 - hashtags: exactly 3 topical single words (no # symbol).
 - keywords: 5 to 8 short search phrases people might type to find this story.
 
 Output ONLY a JSON object, no markdown, in this exact shape:
 {{"title": "...", "summary": "...", "hashtags": ["a","b","c"], "keywords": ["..."], "narrator_gender": "male",
- "script": [{{"text": "...", "emotion": "sad", "pause": "short"}}]}}"""
+ "script": [{{"text": "...", "emotion": "reflective", "pause": "short"}}]}}"""
     return prompt, dna
 
 
 def build_editor_prompt(draft):
-    return f"""You are a ruthless script editor for viral first-person YouTube Shorts. Improve the DRAFT below and return the improved version.
+    return f"""You are a ruthless script editor for viral first-person YouTube Shorts about real human moments (love, friendship, family, school, ordinary days, small life-changing moments). Improve the DRAFT below and return the improved version.
 
 EDIT GOALS, in this order
-1. Make the hook (line 1) sharper, quieter and more specific. 6 to 14 words. It must make a stranger feel seen. It must not be a greeting or start with "so", "okay" or "have you ever".
+1. Make the hook (line 1) sharper, more specific and more devastating. 6 to 14 words. It must make a stranger stop scrolling. It must not be a greeting or start with "so", "okay" or "have you ever".
 2. Cut filler. Delete any line that does not add a NEW specific detail or move the story forward.
-3. Replace generic words (sad, happy, weird, strange, thing) with concrete details (times, objects, sounds, smells, exact phrases).
-4. Show, do not tell. Replace any statement of emotion with what the narrator sees, hears or does.
-5. Every line is ONE complete thought of 6 to 22 words. Merge two short lines that are really one thought. Keep each line's "pause" (none, short, beat, long: at most 3 beats and 1 long). A line ending with a comma or a dash takes no pause (fixes the "Don't turn the corner ... because" gap).
+3. Replace generic words (happy, sad, weird, thing, nice) with concrete, specific details (times, numbers, sounds, smells, objects, names of songs).
+4. Show, do not tell. Replace any statement of feeling with what the narrator sees, hears or does.
+5. Every line is ONE complete thought of 6 to 22 words. Merge two short lines that are really one thought. Keep each line's "pause" (none, short, beat, long): mostly "short", at most 3 "beat" and 1 "long".
+   * "none" is ONLY for a line whose sentence is still being built and continues into the next line.
+   * TWO-PART REVEALS: if line B is the punchline of line A, line A MUST have "short" or "beat" — never "none", and never merge the two lines into one.
 6. Make the last line land hard. Where possible it echoes the hook so the Short loops.
-7. Keep the core idea and twist. Keep one narrator, the same safety rules, 125 to 155 words, 8 to 12 lines.
-8. Do not use these cliches: "little did I know", "butterflies in my stomach", "in that moment", "I couldn't help but", "the one that got away", "my heart shattered", "it felt like forever".
+7. Keep the core idea and twist. Keep one narrator, the same safety rules (no gore, no sexual content, no minors in romantic situations, no self-harm), 125 to 155 words, 8 to 12 lines.
+8. Do not use these cliches: "little did I know", "butterflies in my stomach", "in that moment", "I couldn't help but", "the one that got away", "my heart shattered", "it felt like forever", "time heals all wounds", "everything happens for a reason".
 
-Pick the hook's emotion for what it actually is — "sad", "broken", "reflective", "whisper", "tender" or "shout" all work. Use "shout" only if it genuinely is one. Other emotions must be one of: {', '.join(EMOTIONS)}.
+Pick the hook's emotion for what it actually is — "sad", "broken", "reflective", "whisper", "tender", "nostalgic", or "shout" all work. Use "shout" only if it genuinely is one. Other emotions must be one of: {', '.join(EMOTIONS)}.
 Return ONLY the improved JSON object in exactly the same shape as the draft. No markdown.
 
 DRAFT:
@@ -425,8 +387,10 @@ def polish_delivery(lines):
             big += 1
             if big > 4:
                 l["pause"] = "short"
-    if lines[-1]["pause"] == "long":
-        lines[-1]["pause"] = "beat"
+    lines[-1]["pause"] = "short"
+    for l in lines[1:-1]:
+        if l["text"].endswith((",", "—", "-", ";", ":")) and l["pause"] != "none":
+            l["pause"] = "none"
     for l in lines[:-1]:
         if l["pause"] == "none" and l["text"].endswith("."):
             l["text"] = l["text"][:-1] + ","
@@ -491,7 +455,7 @@ def validate_script(d, recent_titles):
     for l in lines[1:]:
         if l["emotion"] == "shout":
             if seen_extra:
-                l["emotion"] = "shocked"
+                l["emotion"] = "sad"
             seen_extra = True
     polish_delivery(lines)
     return {
@@ -540,7 +504,7 @@ def polish_script(draft, provider, model, recent):
         better = validate_script(extract_json(raw), recent)
         log(f"Editor pass ok. Hook: {better['script'][0]['text']}")
         return better
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log(f"  editor pass skipped, keeping first draft ({str(e)[:150]})")
         return draft
 
@@ -566,7 +530,7 @@ def get_script(history):
             script["dna"] = dna
             log(f"Story ok: {script['title']}")
             return script
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             last = e
             log(f"  failed: {str(e)[:200]}")
             time.sleep(min(2 ** i, 20) + random.random())
@@ -620,7 +584,7 @@ async def tts_line(text, voice, params, out_mp3):
             if not got_audio:
                 raise RuntimeError("no audio received")
             return words
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             last = e
             log(f"  TTS retry {attempt + 1}: {str(e)[:150]}")
             await asyncio.sleep(2 ** attempt + random.random())
@@ -633,7 +597,7 @@ async def pick_voice(gender):
         import edge_tts
         available = {v["ShortName"] for v in await edge_tts.list_voices()}
         pool = [v for v in pool if v in available] or pool
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log(f"  could not check voice list ({str(e)[:100]}), using defaults")
     return random.choice(pool)
 
@@ -644,32 +608,28 @@ def even_words(text, dur):
     return [(w, i * step, step * 0.9) for i, w in enumerate(ws)]
 
 
-def plan_groups(lines, mode):
-    """Group lines into beats voiced in one TTS request.
-    mode="beat": consecutive lines of the same emotion join one take. Pauses between lines in a
-      take are inserted by cutting at the quietest point. Beats split on emotion change, on
-      "beat"/"long" pauses, and on word-count limits. Shouts always stand alone.
-    mode="line": every line is its own take, for A/B comparison."""
-    if mode == "line":
+def plan_groups(lines):
+    if GROUP_MODE == "line":
         return [[i] for i in range(len(lines))]
-    groups, cur, cur_emo, words = [], [], None, 0
+    groups, cur, words, anchor = [], [], 0, None
     for i, ln in enumerate(lines):
-        emo = ln["emotion"]
-        if emo == "shout":
+        if ln["emotion"] == "shout":
             if cur:
                 groups.append(cur)
             groups.append([i])
-            cur, cur_emo, words = [], None, 0
+            cur, words, anchor = [], 0, None
             continue
-        if cur_emo is not None and emo != cur_emo:
+        off = EMOTION_OFFSETS.get(ln["emotion"], EMOTION_OFFSETS["neutral"])
+        if cur and (abs(off[0] - anchor[0]) > GROUP_RATE_GAP or abs(off[1] - anchor[1]) > GROUP_PITCH_GAP):
             groups.append(cur)
             cur, words = [], 0
+        if not cur:
+            anchor = off
         cur.append(i)
-        cur_emo = emo
         words += len(ln["text"].split())
         if ln["pause"] in ("beat", "long") or words >= GROUP_MAX_WORDS:
             groups.append(cur)
-            cur, cur_emo, words = [], None, 0
+            cur, words, anchor = [], 0, None
     if cur:
         groups.append(cur)
     return groups
@@ -704,144 +664,144 @@ def is_emphasis(word):
     return len(letters) >= 2 and letters.isupper() and letters != "I"
 
 
-def find_quietest_time(pcm, rate, t_lo, t_hi):
-    """Return the center time of the quietest 20ms window in [t_lo, t_hi]."""
-    win = int(0.02 * rate)
-    i_lo = max(0, int(t_lo * rate))
-    i_hi = min(len(pcm), int(t_hi * rate))
-    if i_hi - i_lo <= win:
-        return (t_lo + t_hi) / 2
-    best_i, best_e = i_lo, None
-    step = max(1, win // 4)
-    for i in range(i_lo, i_hi - win + 1, step):
-        e = sum(map(abs, pcm[i:i + win]))
+def tts_safe(text):
+    return re.sub(r"[A-Za-z][A-Za-z']*", lambda m: m.group(0).lower() if is_emphasis(m.group(0)) else m.group(0), text)
+
+
+def quiet_cut(pcm, rate, lo, hi):
+    from array import array
+    a = array("h")
+    a.frombytes(pcm)
+    if sys.byteorder == "big":
+        a.byteswap()
+    n = len(a)
+    i0, i1 = max(0, int(lo * rate)), min(n, int(hi * rate))
+    mid = min(max(int((lo + hi) / 2 * rate), 0), n)
+    if i1 - i0 < 4:
+        return mid
+    win = max(2, int(0.005 * rate))
+    best, best_e = mid, None
+    for st in range(i0, max(i0 + 1, i1 - win), max(1, win // 2)):
+        e = sum(abs(x) for x in a[st:st + win])
         if best_e is None or e < best_e:
-            best_e = e
-            best_i = i
-    return (best_i + win // 2) / rate
+            best_e, best = e, st + win // 2
+    return best
 
 
-def end_gap_for(text, pause_tag):
-    """A line ending with a comma or dash continues into the next line, so no pause is inserted."""
-    text = text.rstrip()
-    if text.endswith(",") or text.endswith("\u2014") or text.endswith("-"):
-        return PAUSES["none"]
-    return PAUSES[pause_tag]
+async def voice_group(idxs, lines, voice, params, tag):
+    glines = [lines[i] for i in idxs]
+    toks = [[w for w in l["text"].split() if re.search(r"\w", w)] for l in glines]
+    emph = [is_emphasis(w) for t in toks for w in t]
+    line_of = [i for i, t in zip(idxs, toks) for _ in t]
+    mp3, wav = WORK / f"{tag}.mp3", WORK / f"{tag}.wav"
+    words = await tts_line(tts_safe(" ".join(l["text"] for l in glines)), voice, params, mp3)
+    mp3_to_wav(mp3, wav)
+    with wave.open(str(wav), "rb") as w:
+        rate = w.getframerate()
+        raw = w.readframes(w.getnframes())
+    words = [(t.strip(), s, d) for t, s, d in words if re.search(r"\w", t)]
+    matched = len(words) == len(line_of)
+    if len(idxs) > 1 and not matched:
+        return None, rate
+    if not words:
+        log("  no word timings returned, spreading words evenly")
+        words = even_words(" ".join(l["text"] for l in glines), len(raw) / 2 / rate)
+        matched = len(words) == len(line_of)
+    if not matched:
+        log("  word count differs from the script, captions for this line use the voice's own words")
+        line_of, emph = [idxs[0]] * len(words), [False] * len(words)
+    spans, cur = [], [0]
+    for j in range(1, len(idxs)):
+        if glines[j - 1]["pause"] == "none":
+            cur.append(j)
+        else:
+            spans.append(cur)
+            cur = [j]
+    spans.append(cur)
+    first_word = []
+    for sp in spans:
+        k = next((k for k, li in enumerate(line_of) if li == idxs[sp[0]]), None) if matched else 0
+        if k is None:
+            if len(idxs) > 1:
+                return None, rate
+            k = 0
+        first_word.append(k)
+    bounds = [0]
+    for si in range(1, len(spans)):
+        k = first_word[si]
+        if k <= 0:
+            return None, rate
+        end_prev = words[k - 1][1] + words[k - 1][2]
+        bounds.append(quiet_cut(raw, rate, end_prev - 0.03, words[k][1] + 0.03))
+    bounds.append(len(raw) // 2)
+    segs = []
+    for si, sp in enumerate(spans):
+        a, b = bounds[si], bounds[si + 1]
+        data, lead = trim_silence(raw[a * 2:b * 2], rate)
+        k0 = first_word[si]
+        k1 = first_word[si + 1] if si + 1 < len(spans) else len(words)
+        base = a / rate + lead
+        segs.append({"pcm": data, "lines": [idxs[j] for j in sp],
+                     "words": [(words[k][0], words[k][1] - base, words[k][2], emph[k], line_of[k])
+                               for k in range(k0, k1)]})
+    return segs, rate
 
 
 async def build_audio(script):
-    """Voice the story in takes, insert planned pauses, and return (words, total_seconds)."""
     WORK.mkdir(exist_ok=True)
     voice = await pick_voice(script["narrator_gender"])
-    log(f"Narrator: {voice} (speed +{VOICE_RATE}%, pitch +{VOICE_PITCH}Hz, mode={GROUP_MODE})")
+    log(f"Narrator voice: {voice} (speed +{VOICE_RATE}%, pitch +{VOICE_PITCH}Hz, mode {GROUP_MODE})")
     lines = script["script"]
-    groups = plan_groups(lines, GROUP_MODE)
-    log(f"Voicing {len(lines)} lines as {len(groups)} take(s)")
-    all_words, frames, gap_log = [], [], []
-    rate, cursor, prev_params = 48000, 0.0, None
-    from array import array
-
+    groups = plan_groups(lines)
+    log(f"Voicing {len(lines)} lines as {len(groups)} takes")
+    all_words, frames, rate, cursor = [], [], 48000, 0.0
+    planned_gap_after = set()
+    prev = None
+    segments = []
     for gi, idxs in enumerate(groups):
         glines = [lines[i] for i in idxs]
-        original_tokens = []
-        for l in glines:
-            original_tokens.extend(l["text"].split())
-        emphasis_positions = {j for j, t in enumerate(original_tokens) if is_emphasis(t)}
-        tts_text = " ".join(t.lower() if is_emphasis(t) else t for t in original_tokens)
-
         emotion = Counter(l["emotion"] for l in glines).most_common(1)[0][0]
         params = preset(emotion)
         if emotion != "shout":
-            params = smooth(params, prev_params)
-        prev_params = None if emotion == "shout" else params
-
-        log(f"Take {gi + 1}/{len(groups)} ({emotion}, {len(original_tokens)} words, "
-            f"speed {params[0]:+d}% pitch {params[1]:+d}Hz)")
-
-        mp3 = WORK / f"take_{gi}.mp3"
-        wav = WORK / f"take_{gi}.wav"
-        words = await tts_line(tts_text, voice, params, mp3)
-        mp3_to_wav(mp3, wav)
-        with wave.open(str(wav), "rb") as w:
-            rate = w.getframerate()
-            raw = w.readframes(w.getnframes())
-        data, lead = trim_silence(raw, rate)
-        beat_dur = len(data) / 2 / rate
-
-        pcm = array("h")
-        pcm.frombytes(data)
-        if sys.byteorder == "big":
-            pcm.byteswap()
-
-        words = [(t.strip(), s, d) for t, s, d in words if re.search(r"\w", t)]
-        if not words:
-            log("  no word timings from TTS, spreading evenly")
-            words = even_words(tts_text, beat_dur)
-            lead = 0.0
-        adj = [(t, max(0.0, s - lead), max(0.05, d)) for t, s, d in words]
-
-        expected = [len([w for w in l["text"].split() if re.search(r"\w", w)]) for l in glines]
-        if sum(expected) == len(adj):
-            line_of = [li for li, c in zip(idxs, expected) for _ in range(c)]
-        else:
-            log("  word count mismatch, captions use first line of this take")
-            line_of = [idxs[0]] * len(adj)
-
-        cut_points = []
-        for li_local in range(len(glines) - 1):
-            line_idx = idxs[li_local]
-            gap = end_gap_for(lines[line_idx]["text"], lines[line_idx]["pause"])
-            last_j = max(j for j, lo in enumerate(line_of) if lo == line_idx)
-            next_j = min(j for j, lo in enumerate(line_of) if lo == idxs[li_local + 1])
-            end_t = adj[last_j][1] + adj[last_j][2]
-            start_t = adj[next_j][1]
-            cut_t = (end_t + start_t) / 2 if start_t - end_t < 0.02 else find_quietest_time(pcm, rate, end_t, start_t)
-            cut_points.append((cut_t, gap))
-
-        last_line = glines[-1]
-        trailing_gap = end_gap_for(last_line["text"], last_line["pause"])
-        if gi == len(groups) - 1:
-            trailing_gap = 0.0
-
-        boundaries = [0.0] + [c[0] for c in cut_points] + [beat_dur]
-        for k in range(len(boundaries) - 1):
-            seg_lo, seg_hi = boundaries[k], boundaries[k + 1]
-            gap = cut_points[k][1] if k < len(cut_points) else trailing_gap
-            i_lo = max(0, min(len(pcm), int(seg_lo * rate)))
-            i_hi = max(i_lo, min(len(pcm), int(seg_hi * rate)))
-            seg_arr = pcm[i_lo:i_hi]
-            if sys.byteorder == "big":
-                seg_arr = array("h", seg_arr)
-                seg_arr.byteswap()
-            seg_origin = cursor
-            for j, ((t, s, d), li) in enumerate(zip(adj, line_of)):
-                if seg_lo <= s < seg_hi:
-                    emph = (len(adj) == len(original_tokens)) and (j in emphasis_positions)
-                    final_start = seg_origin + (s - seg_lo)
-                    all_words.append({"word": t, "start": final_start,
-                                      "end": final_start + d,
-                                      "line": li, "speaker": 0, "emph": emph})
-            frames.append(seg_arr.tobytes())
-            cursor += (seg_hi - seg_lo)
-            if gap > 0:
-                frames.append(b"\x00" * int(gap * rate) * 2)
-                if gap >= GAP_WARN and all_words:
-                    gap_log.append(len(all_words) - 1)
-                cursor += gap
-
-    frames.append(b"\x00" * (int(TAIL * rate)) * 2)
+            params = smooth(params, prev)
+        prev = None if emotion == "shout" else params
+        log(f"Take {gi + 1}/{len(groups)} ({emotion}, {sum(len(l['text'].split()) for l in glines)} words, "
+            f"{len(idxs)} line(s), speed {params[0]:+d}% pitch {params[1]:+d}Hz)")
+        segs, rate = await voice_group(idxs, lines, voice, params, f"take_{gi}")
+        if segs is None:
+            log("  voice word list did not match the script, voicing these lines one by one")
+            segs = []
+            for i in idxs:
+                one, rate = await voice_group([i], lines, voice, params, f"take_{gi}_{i}")
+                segs += one
+        segments += segs
+    for si, seg in enumerate(segments):
+        dur = len(seg["pcm"]) / 2 / rate
+        for (t, st, d, em, li) in seg["words"]:
+            start = cursor + min(max(0.0, st), dur)
+            end = cursor + min(max(0.0, st + d), dur)
+            all_words.append({"word": t, "start": start, "end": max(end, start + 0.05),
+                              "line": li, "speaker": 0, "emph": em})
+        frames.append(seg["pcm"])
+        cursor += dur
+        if si < len(segments) - 1:
+            tag = lines[seg["lines"][-1]]["pause"]
+            gap = PAUSES[tag]
+            if tag in ("beat", "long"):
+                planned_gap_after.add(len(all_words) - 1)
+            frames.append(b"\x00" * (int(gap * rate) * 2))
+            cursor += gap
+    frames.append(b"\x00" * (int(TAIL * rate) * 2))
     cursor += TAIL
     with wave.open(str(WORK / "voiceover.wav"), "wb") as out:
         out.setnchannels(1)
         out.setsampwidth(2)
         out.setframerate(rate)
         out.writeframes(b"".join(frames))
-
-    planned = set(gap_log)
     gaps = [(all_words[i]["start"] - all_words[i - 1]["end"], i) for i in range(1, len(all_words))
-            if (i - 1) not in planned]
-    worst = max(g[0] for g in gaps) if gaps else 0.0
-    log(f"Pacing: longest unplanned gap {worst:.2f}s, {len(gap_log)} planned pause(s)")
+            if (i - 1) not in planned_gap_after]
+    worst = max(gaps)[0] if gaps else 0.0
+    log(f"Pacing check: longest unplanned gap {worst:.2f}s, {len(planned_gap_after)} planned dramatic pause(s)")
     if worst > GAP_FAIL:
         raise RuntimeError(f"dead air of {worst:.2f}s between words (limit {GAP_FAIL}s)")
     if worst > GAP_WARN:
@@ -890,7 +850,7 @@ def make_chunks(words, max_words=3, max_chars=18, max_gap=0.30):
 
 def write_ass(words, path):
     chunks = make_chunks(words)
-    out = [ASS_HEADER]
+    lines = [ASS_HEADER]
     for ci, chunk in enumerate(chunks):
         next_start = chunks[ci + 1][0]["start"] if ci + 1 < len(chunks) else None
         color = SPEAKER_COLORS[chunk[0]["speaker"] % len(SPEAKER_COLORS)]
@@ -911,63 +871,20 @@ def write_ass(words, path):
                 else:
                     parts.append(f"{{\\c{color}}}{txt}{{\\c&HFFFFFF&}}" if wj == wi else txt)
             pop = "{\\fscx88\\fscy88\\t(0,90,\\fscx100\\fscy100)}" if wi == 0 else ""
-            out.append(f"Dialogue: 0,{ass_time(start)},{ass_time(end)},Default,,0,0,0,,{pop}{' '.join(parts)}\n")
-    Path(path).write_text("".join(out), encoding="utf-8")
+            lines.append(f"Dialogue: 0,{ass_time(start)},{ass_time(end)},Default,,0,0,0,,{pop}{' '.join(parts)}\n")
+    Path(path).write_text("".join(lines), encoding="utf-8")
 
 
 # ------------------------------------------------------------------ 4. backgrounds + render
-def fetch_pexels(used_ids, dest):
-    headers = {"Authorization": PEXELS_API_KEY}
-    for attempt in range(8):
-        q = random.choice(PEXELS_QUERIES)
-        params = {"query": q, "per_page": 15, "page": random.randint(1, 4), "size": "medium"}
-        if attempt < 5:
-            params["orientation"] = "portrait"
-        try:
-            r = requests.get("https://api.pexels.com/videos/search", headers=headers, params=params, timeout=30)
-            r.raise_for_status()
-            vids = r.json().get("videos", [])
-        except Exception as e:  # noqa: BLE001
-            log(f"  Pexels search failed: {str(e)[:120]}")
-            time.sleep(2)
-            continue
-        random.shuffle(vids)
-        for v in vids:
-            if v["id"] in used_ids or v.get("duration", 0) < 12:
-                continue
-            files = [f for f in v.get("video_files", [])
-                     if f.get("file_type") == "video/mp4" and f.get("width") and f.get("height")
-                     and 720 <= min(f["width"], f["height"]) <= 1440]
-            if not files:
-                continue
-            f = min(files, key=lambda f: abs(min(f["width"], f["height"]) - 1080))
-            log(f"Downloading background '{q}' (Pexels id {v['id']})")
-            try:
-                with requests.get(f["link"], stream=True, timeout=60) as resp:
-                    resp.raise_for_status()
-                    with open(dest, "wb") as out:
-                        for chunk in resp.iter_content(1 << 20):
-                            out.write(chunk)
-            except Exception as e:  # noqa: BLE001
-                log(f"  download failed: {str(e)[:120]}")
-                continue
-            if dest.stat().st_size > 200_000:
-                return {"id": v["id"], "duration": float(v["duration"]), "path": dest, "source": "pexels"}
-    raise RuntimeError("Could not download a background video from Pexels.")
-
-
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 
 
 def local_backgrounds():
-    """Check both `media/` and `backgrounds/` (whichever was extracted from the release)."""
-    results = []
-    for folder in (MEDIA_DIR, ALT_MEDIA_DIR):
-        if not folder.exists() or not folder.is_dir():
-            continue
-        results.extend(p for p in folder.iterdir()
-                       if p.suffix.lower() in VIDEO_EXTS and p.stat().st_size > 100_000)
-    return sorted(results)
+    found = []
+    for d in MEDIA_DIRS:
+        if d.exists():
+            found += [p for p in d.iterdir() if p.suffix.lower() in VIDEO_EXTS and p.stat().st_size > 100_000]
+    return sorted(found)
 
 
 def probe_duration(path):
@@ -977,11 +894,11 @@ def probe_duration(path):
         info = json.loads(out)
         dur = float(info["format"]["duration"])
         return dur if info.get("streams") and dur > 3 else None
-    except Exception:  # noqa: BLE001
+    except Exception:
         return None
 
 
-def fetch_backgrounds(used_pexels_ids):
+def fetch_backgrounds():
     sources = []
     for p in local_backgrounds():
         dur = probe_duration(p)
@@ -993,16 +910,9 @@ def fetch_backgrounds(used_pexels_ids):
         log(f"Found {len(sources)} background video(s): " +
             ", ".join(f"{s['id']} ({s['duration']:.0f}s)" for s in sources))
         return sources
-    if PEXELS_API_KEY:
-        log("No usable files in media/ or backgrounds/, using Pexels stock footage")
-        used = set(used_pexels_ids)
-        for i in range(3):
-            s = fetch_pexels(used, WORK / f"bg_{i}.mp4")
-            used.add(s["id"])
-            sources.append(s)
-        return sources
-    raise RuntimeError("No background video found. Put .mp4 files in `media/` (or `backgrounds/`) "
-                       "(or a release tagged `media`) or add a PEXELS_API_KEY secret.")
+    
+    raise RuntimeError("No background video found. Put .mp4 files in the 'media' or 'backgrounds' folder, "
+                       "or in a GitHub release tagged 'media'.")
 
 
 _scene_cache = {}
@@ -1019,7 +929,7 @@ def scene_boundaries(src):
              f"fps=10,scale=320:-2,select='gt(scene,{SCENE_THRESHOLD})',showinfo", "-f", "null", "-"],
             capture_output=True, text=True, timeout=300)
         times = [float(t) for t in re.findall(r"pts_time:([0-9.]+)", r.stderr)]
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log(f"  scene detection skipped for {src['id']}: {str(e)[:100]}")
     _scene_cache[key] = times
     return times
@@ -1055,22 +965,20 @@ def plan_whole(sources, total, recent):
 
 
 def make_boom(path):
-    """A short, sharp knock — audible on small phone speakers (sine+noise transient, ~320 Hz)."""
     run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-         "-f", "lavfi", "-i", "sine=frequency=320:duration=0.18:sample_rate=48000",
-         "-f", "lavfi", "-i", "anoisesrc=color=white:duration=0.06:sample_rate=48000:amplitude=0.5",
+         "-f", "lavfi", "-i", "sine=frequency=110:duration=0.8:sample_rate=48000",
+         "-f", "lavfi", "-i", "anoisesrc=color=pink:duration=0.8:sample_rate=48000:amplitude=0.6",
          "-filter_complex",
-         "[0:a]volume=0.9,afade=t=in:st=0:d=0.002,afade=t=out:st=0.02:d=0.16[s];"
-         "[1:a]highpass=f=600,lowpass=f=3500,afade=t=out:st=0:d=0.06,volume=0.8[n];"
-         "[s][n]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.9,"
-         "aformat=sample_rates=48000:channel_layouts=mono",
+         "[0:a]volume=0.55,afade=t=in:st=0:d=0.03,afade=t=out:st=0.10:d=0.70[lo];"
+         "[1:a]lowpass=f=1400,highpass=f=180,volume=0.45,afade=t=in:st=0:d=0.01,afade=t=out:st=0:d=0.22[hi];"
+         "[lo][hi]amix=inputs=2:duration=longest:normalize=0,aformat=sample_rates=48000:channel_layouts=mono",
          str(path)])
 
 
 def render(sources, duration, hook_end, recent):
     plan = plan_whole(sources, duration, recent)
     n = len(plan)
-    log(f"Rendering with FFmpeg: {n} whole clip(s): " + ", ".join(f"{s['id']} ({l:.0f}s)" for s, _, l in plan))
+    log(f"Rendering video with FFmpeg: {n} whole clip(s): " + ", ".join(f"{s['id']} ({l:.0f}s)" for s, _, l in plan))
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
     chains = []
     for i, (src, start, length) in enumerate(plan):
@@ -1084,7 +992,7 @@ def render(sources, duration, hook_end, recent):
         try:
             make_boom(WORK / "boom.wav")
             cmd += ["-i", str(WORK / "boom.wav")]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log(f"  impact sound skipped: {str(e)[:150]}")
             use_sfx = False
     joined = "".join(f"[v{i}]" for i in range(n))
@@ -1134,7 +1042,7 @@ def qa_check(path, expected):
 def build_metadata(script, sources=None):
     topical = [h for h in script["hashtags"] if h][:3]
     hashtags = []
-    for h in topical + ["Shorts", "Storytime", "Relatable"]:
+    for h in topical + ["Shorts", "Storytime", "LifeStory"]:
         if h.lower() not in [x.lower() for x in hashtags]:
             hashtags.append(h)
     hashtags = hashtags[:5]
@@ -1146,11 +1054,9 @@ def build_metadata(script, sources=None):
         "This is a fictional story written with AI and narrated with a synthetic voice. "
         "Any resemblance to real people or places is a coincidence."
     )
-    if sources and any(s.get("source") == "pexels" for s in sources):
-        description += "\nBackground footage: Pexels."
     tags, total = [], 0
-    for t in script["keywords"] + topical + ["shorts", "story time", "sad story", "relatable",
-                                             "life story", "emotional story", "ai story"]:
+    for t in script["keywords"] + topical + ["shorts", "life story",
+                                             "story time", "emotional story", "ai story"]:
         t = re.sub(r"[<>\"]", "", t).strip()[:30]
         if t and t.lower() not in [x.lower() for x in tags] and total + len(t) + 1 < 400:
             tags.append(t)
@@ -1168,7 +1074,7 @@ def get_youtube():
         scopes=["https://www.googleapis.com/auth/youtube.upload"])
     try:
         creds.refresh(Request())
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         raise RuntimeError(
             "YouTube login failed. The refresh token is probably expired or wrong. "
             "Check that your OAuth app is set to 'In production' and make a new token. "
@@ -1220,8 +1126,8 @@ def check_settings():
     missing = []
     if not (GEMINI_API_KEY or GROQ_API_KEY):
         missing.append("GEMINI_API_KEY (or GROQ_API_KEY)")
-    if not local_backgrounds() and not PEXELS_API_KEY:
-        missing.append("a background: put .mp4 files in `media/` (or `backgrounds/`) or add PEXELS_API_KEY")
+    if not local_backgrounds():
+        missing.append("a background: put .mp4 files in the 'media' or 'backgrounds' folder")
     if not DRY_RUN:
         for name, val in (("YOUTUBE_CLIENT_ID", YT_CLIENT_ID), ("YOUTUBE_CLIENT_SECRET", YT_CLIENT_SECRET),
                           ("YOUTUBE_REFRESH_TOKEN", YT_REFRESH_TOKEN)):
@@ -1241,8 +1147,7 @@ def main():
     words, total = asyncio.run(build_audio(script))
     write_ass(words, WORK / "captions.ass")
     hook_end = max([w["end"] for w in words if w["line"] == 0] or [2.5]) + 0.25
-    used_pexels = [i for h in history for i in h.get("pexels_ids", [])]
-    sources = fetch_backgrounds(used_pexels)
+    sources = fetch_backgrounds()
     recent = Counter(n for h in history[-20:] for n in h.get("backgrounds", []))
     final, plan = render(sources, total, hook_end, recent)
     qa_check(final, total)
@@ -1259,7 +1164,6 @@ def main():
                     "genre": dna.get("genre"), "setting": dna.get("setting"),
                     "format": dna.get("format"), "twist": dna.get("twist"),
                     "backgrounds": sorted({s["id"] for s, _, _ in plan if s.get("source") == "local"}),
-                    "pexels_ids": [s["id"] for s in sources if s.get("source") == "pexels"],
                     "youtube_id": video_id})
     save_history(history)
 
@@ -1267,6 +1171,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"\nERROR: {exc}", file=sys.stderr)
         sys.exit(1)
