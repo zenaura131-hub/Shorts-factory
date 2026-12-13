@@ -52,8 +52,10 @@ PRIVACY = (os.getenv("PRIVACY") or "private").strip().lower()
 DRY_RUN = (os.getenv("DRY_RUN") or "false").strip().lower() == "true"
 DISCLOSE_SYNTHETIC = env_bool("DISCLOSE_SYNTHETIC", True)
 
-VOICE_RATE = env_int("VOICE_RATE", 10)
-VOICE_PITCH = env_int("VOICE_PITCH", 2)
+# Changed Defaults for Faster and More Pitched Voice
+VOICE_RATE = env_int("VOICE_RATE", 20)
+VOICE_PITCH = env_int("VOICE_PITCH", 5)
+
 SCENE_THRESHOLD = env_float("SCENE_THRESHOLD", 0.4)
 HOOK_SFX = env_bool("HOOK_SFX", True)
 HOOK_BOOST = env_float("HOOK_BOOST", 1.25)
@@ -280,7 +282,6 @@ THE HOOK (line 1) — the most important line
 - Spoken right at the start, before the viewer can scroll.
 - 6 to 14 words. ONE complete, specific, devastating, or quietly resonant statement.
 - It must make the viewer feel seen: "that's me" or "I know exactly who this is about."
-- Quiet and precise can hit harder than loud. "I loved someone for six years and they never knew." beats "SHE LEFT ME!!" — and "It was a Tuesday. Nothing was supposed to happen." hits just as hard.
 - Never start with a greeting, "so", "okay", "let me tell you", "this is a story", or "have you ever". Never end line 1 with "...".
 
 STRUCTURE (125 to 155 words in total, 8 to 12 lines)
@@ -298,30 +299,24 @@ WRITING CRAFT
 - Keep one consistent tense. Do not start more than two lines in a row with the same word.
 - Banned cliches: "little did I know", "butterflies in my stomach", "in that moment", "I couldn't help but", "it felt like forever", "the one that got away", "my heart shattered", "a piece of me died", "time heals all wounds", "everything happens for a reason", "I was on top of the world".
 
-LINES, PAUSES AND ENDINGS (this controls how the narrator sounds, so follow it exactly)
-- Write by THOUGHT, not by sentence. One line is one complete beat of meaning, 6 to 22 words. A line may contain several short sentences — the narrator pauses naturally inside a line. Do NOT split a smooth sentence into two lines just to add pauses.
-- Every line has a "pause": the silence AFTER it, before the next line.
-  * "none"   = the thought is still being built; the next line completes it. Use ONLY for mid-sentence continuations and cliffhangers: "I opened the door —" / "nothing." No silence is inserted. If in doubt, do NOT use "none".
-  * "short"  = the default. A brief breath between two related thoughts (~0.3s).
-  * "beat"   = a dramatic pause that lets the listener feel what was just said (~0.7s). At most 4 in the whole story. Use it for the second half of a two-part reveal.
-  * "long"   = a heavy silence (~1.2s). At most 1 in the whole story. Only right before the single most important line.
-- TWO-PART REVEALS: If line B lands as the punchline of line A (for example "I said I was fine." / "I wasn't." OR "Whenever you pass the hospital" / "don't turn back." OR "She said she'd call." / "She never did."), line A MUST have pause "short" or "beat". Never "none". Never merge them into one long line — split them so the two halves hit separately:
-  BAD:  {{"text": "Whenever you pass the hospital, don't turn back.", "pause": "short"}}
-  GOOD: {{"text": "Whenever you pass the hospital.", "pause": "beat"}} + {{"text": "Don't turn back.", "pause": "short"}}
-- Vary pause types. A story where every line is "short" feels monotone. Aim for mostly "short" with 2-3 well-placed "beat" and 0-1 "long".
-- Line endings: a line with pause "none" ends with a comma, a dash or "..." (it continues into the next line). A line that closes a beat ends with a period. No more than a third of the lines end in a period. Use "?" for a real question.
-- Expressive marks, used rarely: "!" at most once per three lines; ALL-CAPS for at most 2 words total, only on the one word that carries the emotional meaning; a dash for a sharp interruption. Never write stage directions such as [whisper] or (softly).
+CRITICAL RULE FOR PUNCTUATION (TO AVOID UPTALK):
+- NEVER end a line with a comma (,) unless it is a direct cliffhanger where the next line completes the sentence instantly.
+- End sentences with a PERIOD (.) to force the narrator to drop their pitch. 
+- Do not use commas to force a dramatic pause. Use a period and the "pause" tag instead.
 
-SAFETY
-Original story only: no real people, real brands, or real news events. Safe for general audiences: no sexual content, no minors in romantic or intimate situations, no graphic self-harm or suicide depiction, no drugs, no hate, no violence. The feeling comes from honesty and specificity, not shock.
+LINES AND PAUSES
+- Every line has a "pause": the silence AFTER it, before the next line.
+  * "none" = the thought continues into the next line. (Only use for mid-sentence cliffhangers).
+  * "short" = the default. A brief breath (~0.3s).
+  * "beat" = a dramatic pause (~0.7s). At most 4 in the whole story.
+  * "long" = a heavy silence (~1.2s). At most 1 in the whole story.
+- TWO-PART REVEALS: If line B is the punchline of line A ("I said I was fine." / "I wasn't."), line A MUST end with a PERIOD and have pause "short" or "beat".
 
 DELIVERY AND METADATA
 - narrator_gender must be exactly "male" or "female".
-- Each line has an emotion, one of: {', '.join(EMOTIONS)}. Match the emotion to what the line is doing. Use "sad", "tender", "broken", "reflective", "nostalgic", or "hopeful" freely. Use "shout" only if the line is a genuine cry of emotion, and at most once after line 1. Use "whisper" for the quietest, most vulnerable line.
-- title: honest and intriguing, max 70 characters, no emoji, no hashtags, no ALL CAPS.
-- summary: 2 natural sentences, max 250 characters. Mention the situation but do not reveal the twist.
-- hashtags: exactly 3 topical single words (no # symbol).
-- keywords: 5 to 8 short search phrases people might type to find this story.
+- Each line has an emotion, one of: {', '.join(EMOTIONS)}. 
+- title: max 70 characters. summary: 2 sentences, max 250 characters.
+- hashtags: exactly 3 topical single words. keywords: 5 to 8 short search phrases.
 
 Output ONLY a JSON object, no markdown, in this exact shape:
 {{"title": "...", "summary": "...", "hashtags": ["a","b","c"], "keywords": ["..."], "narrator_gender": "male",
@@ -330,21 +325,17 @@ Output ONLY a JSON object, no markdown, in this exact shape:
 
 
 def build_editor_prompt(draft):
-    return f"""You are a ruthless script editor for viral first-person YouTube Shorts about real human moments (love, friendship, family, school, ordinary days, small life-changing moments). Improve the DRAFT below and return the improved version.
+    return f"""You are a ruthless script editor for viral first-person YouTube Shorts about real human moments. Improve the DRAFT below and return the improved version.
 
 EDIT GOALS, in this order
-1. Make the hook (line 1) sharper, more specific and more devastating. 6 to 14 words. It must make a stranger stop scrolling. It must not be a greeting or start with "so", "okay" or "have you ever".
+1. Make the hook (line 1) sharper, more specific and more devastating. 6 to 14 words.
 2. Cut filler. Delete any line that does not add a NEW specific detail or move the story forward.
-3. Replace generic words (happy, sad, weird, thing, nice) with concrete, specific details (times, numbers, sounds, smells, objects, names of songs).
+3. Replace generic words with concrete, specific details.
 4. Show, do not tell. Replace any statement of feeling with what the narrator sees, hears or does.
-5. Every line is ONE complete thought of 6 to 22 words. Merge two short lines that are really one thought. Keep each line's "pause" (none, short, beat, long): mostly "short", at most 3 "beat" and 1 "long".
-   * "none" is ONLY for a line whose sentence is still being built and continues into the next line.
-   * TWO-PART REVEALS: if line B is the punchline of line A, line A MUST have "short" or "beat" — never "none", and never merge the two lines into one.
-6. Make the last line land hard. Where possible it echoes the hook so the Short loops.
-7. Keep the core idea and twist. Keep one narrator, the same safety rules (no gore, no sexual content, no minors in romantic situations, no self-harm), 125 to 155 words, 8 to 12 lines.
-8. Do not use these cliches: "little did I know", "butterflies in my stomach", "in that moment", "I couldn't help but", "the one that got away", "my heart shattered", "it felt like forever", "time heals all wounds", "everything happens for a reason".
+5. Every line is ONE complete thought. Keep each line's "pause" (none, short, beat, long).
+6. CRITICAL: Make sure every line ends with a PERIOD (.) or a QUESTION MARK (?) if it's a literal question. NEVER end a line with a comma just to force a pause. If a line ends with a comma, change it to a period so the voice drops its pitch.
+7. Keep the core idea and twist. Keep one narrator, 125 to 155 words, 8 to 12 lines.
 
-Pick the hook's emotion for what it actually is — "sad", "broken", "reflective", "whisper", "tender", "nostalgic", or "shout" all work. Use "shout" only if it genuinely is one. Other emotions must be one of: {', '.join(EMOTIONS)}.
 Return ONLY the improved JSON object in exactly the same shape as the draft. No markdown.
 
 DRAFT:
@@ -388,12 +379,17 @@ def polish_delivery(lines):
             if big > 4:
                 l["pause"] = "short"
     lines[-1]["pause"] = "short"
+    
+    # FIX UPTALK: If a line has a pause, it MUST end with a period. 
+    # Commas force edge-tts to raise pitch.
     for l in lines[1:-1]:
         if l["text"].endswith((",", "—", "-", ";", ":")) and l["pause"] != "none":
-            l["pause"] = "none"
+            l["text"] = l["text"].rstrip(",— -;:") + "."
+            
     for l in lines[:-1]:
         if l["pause"] == "none" and l["text"].endswith("."):
             l["text"] = l["text"][:-1] + ","
+            
     allowed, seen = max(1, n // 3), 0
     for l in lines[1:]:
         if "!" in l["text"]:
