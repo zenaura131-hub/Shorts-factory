@@ -1,4 +1,4 @@
-name: Daily Task
+name: Daily AI Shorts Factory
 
 on:
   workflow_dispatch:
@@ -13,14 +13,14 @@ on:
         type: boolean
         default: true
   schedule:
-    - cron: '0 0 * * *'   # 8:00 AM Philippines time
+    - cron: '0 2 * * *'   # 10:00 AM Philippines time
     - cron: '0 9 * * *'   # 5:00 PM Philippines time
 
 permissions:
   contents: write
 
 concurrency:
-  group: daily-task
+  group: shorts-factory
   cancel-in-progress: false
 
 jobs:
@@ -68,11 +68,17 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          
+          # Model variables (Optional)
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           GROQ_MODEL: ${{ vars.GROQ_MODEL }}
-          VOICE_RATE: ${{ vars.VOICE_RATE }}
-          VOICE_PITCH: ${{ vars.VOICE_PITCH }}
-          HOOK_SFX: ${{ vars.HOOK_SFX }}
+          
+          # Voice settings - defaults to 25% faster and +5Hz pitch if not set in GitHub Variables
+          VOICE_RATE: ${{ vars.VOICE_RATE || '25' }}
+          VOICE_PITCH: ${{ vars.VOICE_PITCH || '5' }}
+          HOOK_SFX: ${{ vars.HOOK_SFX || 'true' }}
+          
+          # Privacy and Run mode
           PRIVACY: ${{ github.event.inputs.privacy || 'public' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
         run: python main.py
