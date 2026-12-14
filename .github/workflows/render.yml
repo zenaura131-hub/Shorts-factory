@@ -73,9 +73,9 @@ jobs:
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           GROQ_MODEL: ${{ vars.GROQ_MODEL }}
           
-          # Voice settings - defaults to 25% faster and +5Hz pitch if not set in GitHub Variables
+          # Voice settings: Speed is 25%, Pitch is 9Hz (High and energetic)
           VOICE_RATE: ${{ vars.VOICE_RATE || '25' }}
-          VOICE_PITCH: ${{ vars.VOICE_PITCH || '5' }}
+          VOICE_PITCH: ${{ vars.VOICE_PITCH || '9' }}
           HOOK_SFX: ${{ vars.HOOK_SFX || 'true' }}
           
           # Privacy and Run mode
