@@ -1,4 +1,4 @@
-"""Daily media task v5 (connected narration, observer perspective, life + emotional stories)."""
+"""Daily media task v5 (dual perspective, faster voice, life + emotional stories)."""
 import asyncio
 import json
 import os
@@ -48,9 +48,9 @@ PRIVACY = (os.getenv("PRIVACY") or "private").strip().lower()
 DRY_RUN = (os.getenv("DRY_RUN") or "false").strip().lower() == "true"
 DISCLOSE_SYNTHETIC = env_bool("DISCLOSE_SYNTHETIC", True)
 
-# Faster and More Pitched Voice
-VOICE_RATE = env_int("VOICE_RATE", 20)
-VOICE_PITCH = env_int("VOICE_PITCH", 5)
+# Speed is 25% faster. Pitch increased slightly to 7 for a brighter tone.
+VOICE_RATE = env_int("VOICE_RATE", 25)
+VOICE_PITCH = env_int("VOICE_PITCH", 7)
 
 SCENE_THRESHOLD = env_float("SCENE_THRESHOLD", 0.4)
 HOOK_SFX = env_bool("HOOK_SFX", True)
@@ -59,7 +59,7 @@ GROUP_MODE = (os.getenv("GROUP_MODE") or "cut").strip().lower()
 
 WORK = Path("work")
 STATE = Path("state/history.json")
-MEDIA_DIRS = [Path("media"), Path("backgrounds")]   # either folder works
+MEDIA_DIRS = [Path("media"), Path("backgrounds")]
 FONT_DIR = "fonts"
 TAIL = 0.40
 MIN_WORDS, MAX_WORDS = 90, 210
@@ -81,56 +81,61 @@ def log(msg):
 
 
 # ------------------------------------------------------------------ story DNA
+PERSPECTIVES = [
+    "FIRST-PERSON: The narrator is telling their own experience. Use 'I', 'me', 'my'.",
+    "THIRD-PERSON: The narrator is observing someone else. Use 'He', 'She', 'They', or a specific name."
+]
+
 GENRES = [
-    "a first love that ended suddenly", "watching a friend move on while they're still healing",
-    "loving someone who chose someone else", "a situationship that broke them slowly",
+    "a first love that ended suddenly", "watching them move on while you're still healing",
+    "loving someone who chose someone else", "a situationship that broke you slowly",
     "the one who got away", "a friendship that quietly became more",
     "the last conversation before they left", "a breakup with no closure",
-    "watching them happy with someone new", "a promise that was never kept",
+    "seeing them happy with someone new", "a promise that was never kept",
     "growing apart from your person", "an unrequited love that lasted years",
-    "an almost-love story", "the moment they knew it was over",
-    "a friendship that quietly ended", "a friend losing a best friend with no reason",
+    "an almost-love story", "the moment you knew it was over",
+    "a friendship that quietly ended", "losing a best friend with no reason",
     "the group that slowly stopped texting", "a friendship that changed after one night",
-    "the friend who knew them before they changed", "the friend they'd take a bullet for",
-    "the last day of school, quietly", "a teacher who saw them",
-    "a moment in the hallway they still think about", "the friend group that didn't survive graduation",
-    "the version of them in that classroom", "a random Tuesday that changed everything",
-    "an ordinary night that they still think about", "a small decision that changed their life",
-    "the day they stopped trying", "the moment they forgave themselves",
-    "a stranger who changed their day", "the version of them that no longer exists",
-    "a place that no longer feels like home", "a phone call they'll never forget",
-    "the ordinary day they'll remember forever", "the last time they did something they'd done a thousand times",
-    "leaving a city they loved", "the realization that time moves faster than they do",
-    "the moment they realized their parents were people", "growing up in a small town",
-    "a conversation with their younger self", "the last night before everything was different",
-    "a family dinner where something shifted", "the day they moved out of their childhood home",
+    "the friend who knew you before you changed", "the friend you'd take a bullet for",
+    "the last day of school, quietly", "a teacher who saw you",
+    "a moment in the hallway you still think about", "the friend group that didn't survive graduation",
+    "the version of you in that classroom", "a random Tuesday that changed everything",
+    "an ordinary night that you still think about", "a small decision that changed your life",
+    "the day you stopped trying", "the moment you forgave yourself",
+    "a stranger who changed your day", "the version of you that no longer exists",
+    "a place that no longer feels like home", "a phone call you'll never forget",
+    "the ordinary day you'll remember forever", "the last time you did something you'd done a thousand times",
+    "leaving a city you loved", "the realization that time moves faster than you do",
+    "the moment you realized your parents were people", "growing up in a small town",
+    "a conversation with your younger self", "the last night before everything was different",
+    "a family dinner where something shifted", "the day you moved out of your childhood home",
 ]
 SETTINGS = [
     "a rainy city sidewalk", "an empty apartment after they moved out",
-    "the coffee shop where they first met", "a shared bedroom that no longer smells like them",
-    "a phone screen at 3am, typing and deleting a message", "a wedding they weren't invited to",
+    "the coffee shop where you first met", "a shared bedroom that no longer smells like them",
+    "a phone screen at 3am, typing and deleting a message", "a wedding you weren't invited to",
     "a train ride home from saying goodbye", "a bedroom with a photo still on the wall",
-    "a city they moved to for them", "a party where they see them again",
-    "an old photo album on a shelf", "a playlist they can't delete",
-    "their favorite restaurant, alone", "an old jacket still hanging in a closet",
+    "a city you moved to for them", "a party where you see them again",
+    "an old photo album on a shelf", "a playlist you can't delete",
+    "their favorite restaurant, alone", "an old jacket still hanging in your closet",
     "a call that goes straight to voicemail", "the last bus home on a Tuesday",
-    "the passenger side of a car", "a rooftop at sunset",
-    "the hallway of an old high school", "a corner store at 1am",
-    "the back seat of a friend's car", "the kitchen of a childhood home",
-    "a park bench they always sat at", "a group chat that went quiet",
+    "the passenger side of their car", "a rooftop at sunset",
+    "the hallway of your old high school", "a corner store at 1am",
+    "the back seat of a friend's car", "the kitchen of your childhood home",
+    "a park bench you always sat at", "a group chat that went quiet",
     "a late-night drive with no destination", "a restaurant that closed down",
-    "the porch of their parents' house", "a bus stop in the rain",
+    "the porch of your parents' house", "a bus stop in the rain",
     "the last row of a movie theater", "an empty classroom after the bell",
-    "a street they walked every day for years", "an old library they used to study in",
+    "a street you walked every day for years", "an old library you used to study in",
     "a corner store on a Tuesday night", "a friend's kitchen at 2am",
     "a parking lot outside a closing store", "a long car ride in silence",
 ]
 HOOK_STYLES = [
-    "A friend's confession: \"Joshua called me at 3 AM. He said he was fine.\"",
+    "A confession: \"I loved someone for <specific time> and they never knew.\"",
     "A witness account: \"I watched her fall in love. I watched her break.\"",
-    "A specific memory: \"It was a Tuesday in October when everything fell apart.\"",
+    "A memory: \"It was a Tuesday in October when everything fell apart.\"",
     "A count: \"Three hundred days since she left. He stopped counting.\"",
-    "A contradiction: \"Everyone said they were perfect together. They were wrong.\"",
+    "A contradiction: \"Everyone said they were perfect. They were wrong.\"",
     "A sensory detail: \"The coffee was cold, the rain was loud, and she was gone.\"",
     "A realization: \"The worst part wasn't the breakup. It was how quiet the apartment got.\"",
     "A painful question: \"When did they stop being friends?\"",
@@ -144,21 +149,21 @@ HOOK_STYLES = [
     "A question: \"When did they stop saying goodnight?\"",
 ]
 TWISTS = [
-    "the person was the one who ended it, and only now realizes they regret it",
-    "the person they loved reached out on the exact day they stopped waiting",
-    "the friend who 'warned' them was secretly in love with them",
-    "they pushed them away, and only now sees it",
-    "the relationship wasn't as perfect as they remember it",
-    "they never actually told them how they felt",
+    "the narrator was the one who ended it, and only now realizes they regret it",
+    "the person they loved reached out on the exact day the narrator stopped waiting",
+    "the friend who 'warned' the narrator was secretly in love with them",
+    "the narrator pushed them away, and only now sees it",
+    "the relationship wasn't as perfect as the narrator remembers it",
+    "the narrator never actually told them how they felt",
     "the message they wrote was never sent",
     "the memory is more beautiful now than the moment ever was",
-    "the person was the friend who disappeared",
+    "the narrator was the friend who disappeared",
     "the moment wasn't about the other person at all",
     "the ordinary day was the last normal one",
-    "the person they were trying to impress never even noticed",
+    "the person the narrator was trying to impress never even noticed",
     "the change happened slowly and they only noticed it at the end",
     "the 'small moment' was the whole point",
-    "they were grieving a version of themselves, not the other person",
+    "the narrator was grieving a version of themselves, not the other person",
     "the other person was going through the same thing, silently, at the same time",
 ]
 ENDINGS = [
@@ -178,7 +183,6 @@ FORMATS = [
     "a quiet, level account of the end",
     "a story told backwards, from the end to the beginning",
     "a diary entry being read aloud",
-    "a third-person narrative about a friend",
 ]
 EMOTIONS = ["neutral", "nervous", "sad", "whisper", "shout", "happy",
             "tender", "broken", "reflective", "angry", "nostalgic", "hopeful"]
@@ -241,6 +245,7 @@ def pick_fresh(pool, recent):
 # ------------------------------------------------------------------ 1. script
 def build_prompt(recent_titles, history):
     dna = {
+        "perspective": random.choice(PERSPECTIVES),
         "genre": pick_fresh(GENRES, [h.get("genre") for h in history][-10:]),
         "setting": pick_fresh(SETTINGS, [h.get("setting") for h in history][-8:]),
         "format": pick_fresh(FORMATS, [h.get("format") for h in history][-3:]),
@@ -249,14 +254,14 @@ def build_prompt(recent_titles, history):
         "ending": random.choice(ENDINGS),
     }
     avoid = "; ".join(recent_titles[-15:]) or "none yet"
+    
     prompt = f"""You are an elite storyteller who writes for YouTube Shorts. ONE narrator reads your story aloud, calm and precise, over a soft background video. It must hook in the first second and never let go. Write ONE original, fictional story about a real human moment.
 
-CRITICAL: THE PERSPECTIVE
-This story MUST be told by a 1st-person NARRATOR who is telling a story about someone else (3rd-person subject).
-- The narrator is "I" or "Me".
-- The person the story is about is "He", "She", "They", or a specific name like "Joshua" or "Sarah".
-- Example: "Joshua called me at 2 AM. He said he was fine. I didn't believe him."
-- Do NOT write it as a direct conversation to a lover ("You left me"). The narrator is an observer, a friend, or a witness recounting what happened to someone else.
+CRITICAL PERSPECTIVE RULE:
+You MUST follow this exact perspective: {dna['perspective']}
+- If FIRST-PERSON: The narrator is telling their OWN experience (I, me, my). Example: "I walked into the empty apartment. It smelled like rain."
+- If THIRD-PERSON: The narrator is observing someone else (He, She, They, or a specific name). Example: "He walked into the empty apartment. He looked tired."
+- Do NOT mix perspectives. Stick to the assigned one.
 
 WHAT THE STORY IS
 A small, specific, true-feeling moment from a real life. It can be about:
@@ -278,7 +283,6 @@ THIS STORY'S DNA
 THE HOOK (line 1) — the most important line
 - Spoken right at the start, before the viewer can scroll.
 - 6 to 14 words. ONE complete, specific, devastating, or quietly resonant statement.
-- Example: "I watched her fall in love. I watched her break."
 - Never start with a greeting or filler. Never end line 1 with "...".
 
 STRUCTURE (125 to 155 words in total, 8 to 12 lines)
@@ -318,7 +322,7 @@ Output ONLY a JSON object, no markdown, in this exact shape:
     return prompt, dna
 
 
-def build_editor_prompt(draft):
+def build_editor_prompt(draft, perspective):
     return f"""You are a ruthless script editor for viral YouTube Shorts about real human moments. Improve the DRAFT below and return the improved version.
 
 EDIT GOALS, in this order
@@ -327,7 +331,7 @@ EDIT GOALS, in this order
 3. Replace generic words with concrete, specific details.
 4. Show, do not tell. Replace any statement of feeling with what the person sees, hears or does.
 5. Every line is ONE complete thought. Keep each line's "pause" (none, short, beat, long).
-6. CRITICAL PERSPECTIVE CHECK: Ensure the script is told by a 1st-person narrator ("I", "me", "my") who is recounting a story about a 3rd-person subject ("He", "She", "They", or a specific name like Joshua). The narrator is a witness/friend, NOT the main character of the drama. If the story reads like a direct letter to an ex, rewrite it so the narrator is observing the situation from the outside looking in.
+6. CRITICAL PERSPECTIVE CHECK: Ensure the entire script strictly follows this rule: {perspective}. Do not mix perspectives.
 7. CRITICAL PUNCTUATION CHECK: Make sure every line ends with a PERIOD (.) or a QUESTION MARK (?) if it's a literal question. NEVER end a line with a comma just to force a pause. If a line ends with a comma, change it to a period so the voice drops its pitch.
 8. Keep the core idea and twist. Keep one narrator, 125 to 155 words, 8 to 12 lines.
 
@@ -487,10 +491,10 @@ def call_llm(provider, model, prompt):
     return call_gemini(prompt, model) if provider == "gemini" else call_groq(prompt, model)
 
 
-def polish_script(draft, provider, model, recent):
+def polish_script(draft, provider, model, recent, perspective):
     try:
         log("Editor pass: sharpening hook and cutting filler")
-        raw = call_llm(provider, model, build_editor_prompt(draft))
+        raw = call_llm(provider, model, build_editor_prompt(draft, perspective))
         better = validate_script(extract_json(raw), recent)
         log(f"Editor pass ok. Hook: {better['script'][0]['text']}")
         return better
@@ -514,9 +518,9 @@ def get_script(history):
         try:
             log(f"Writing story with {provider} / {model} (try {i + 1})")
             prompt, dna = build_prompt(recent, history)
-            log(f"  genre: {dna['genre']} | setting: {dna['setting']}")
+            log(f"  perspective: {dna['perspective']} | genre: {dna['genre']}")
             draft = validate_script(extract_json(call_llm(provider, model, prompt)), recent)
-            script = polish_script(draft, provider, model, recent)
+            script = polish_script(draft, provider, model, recent, dna['perspective'])
             script["dna"] = dna
             log(f"Story ok: {script['title']}")
             return script
@@ -901,8 +905,7 @@ def fetch_backgrounds():
             ", ".join(f"{s['id']} ({s['duration']:.0f}s)" for s in sources))
         return sources
     
-    raise RuntimeError("No background video found. Put .mp4 files in the 'media' or 'backgrounds' folder, "
-                       "or in a GitHub release tagged 'media'.")
+    raise RuntimeError("No background video found. Put .mp4 files in the 'media' or 'backgrounds' folder.")
 
 
 _scene_cache = {}
@@ -1031,10 +1034,13 @@ def qa_check(path, expected):
 # ------------------------------------------------------------------ 5. metadata + upload
 def build_metadata(script, sources=None):
     topical = [h for h in script["hashtags"] if h][:3]
-    hashtags = []
-    for h in topical + ["Shorts", "Storytime", "LifeStory"]:
+    
+    # Force #Shorts to be first, then add Gemini's tags, then fallbacks if needed
+    hashtags = ["Shorts"]
+    for h in topical + ["Storytime", "LifeStory"]:
         if h.lower() not in [x.lower() for x in hashtags]:
             hashtags.append(h)
+            
     hashtags = hashtags[:5]
     summary = script["summary"] or script["title"]
     description = (
