@@ -26,9 +26,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
-      # Upgraded to v5 to fix the Node.js 20 deprecation warning
       - uses: actions/checkout@v5
 
       - name: Fetch media files
@@ -39,7 +38,6 @@ jobs:
           mkdir -p media
           gh release download media --pattern '*.mp4' --pattern '*.mov' --pattern '*.m4v' --pattern '*.webm' --pattern '*.mkv' --dir media --clobber
 
-      # Upgraded to v6 to fix the Node.js 20 deprecation warning
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -68,24 +66,22 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-          
-          # Model variables (Optional)
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           GROQ_MODEL: ${{ vars.GROQ_MODEL }}
-          
-          # Voice settings: Speed is 25%, Pitch is 9Hz (High and energetic)
           VOICE_RATE: ${{ vars.VOICE_RATE || '25' }}
           VOICE_PITCH: ${{ vars.VOICE_PITCH || '9' }}
           HOOK_SFX: ${{ vars.HOOK_SFX || 'true' }}
-          
-          # Privacy and Run mode
           PRIVACY: ${{ github.event.inputs.privacy || 'public' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          PAUSE_UPLOADS: ${{ vars.PAUSE_UPLOADS || 'false' }}
+          MAX_UPLOADS_PER_DAY: ${{ vars.MAX_UPLOADS_PER_DAY || '3' }}
+          FB_API_VERSION: ${{ vars.FB_API_VERSION || 'v26.0' }}
         run: python main.py
 
       - name: Keep test output
         if: ${{ always() && github.event.inputs.dry_run == 'true' }}
-        # Upgraded to v6 to fix the Node.js 20 deprecation warning
         uses: actions/upload-artifact@v6
         with:
           name: test-output
@@ -101,4 +97,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add state/history.json
+          [ -f state/skips.json ] && git add state/skips.json || true
           git diff --cached --quiet || (git commit -m "Update history" && git push)
