@@ -1,4 +1,23 @@
-"""Daily media task v5 (dual perspective, faster voice, life + emotional stories)."""
+"""Daily media task v6 — anti-inauthentic upgrade.
+
+Changes over v5:
+- Upload retry never drops containsSyntheticMedia.
+- History saved immediately after YouTube upload (before Facebook).
+- Facebook upload wrapped in try/except; API version configurable.
+- FB duration cap (90s).
+- Integer-only TTS rate/pitch/volume.
+- Emphasis cap raised from 2 to 5.
+- Channel-level distinctiveness block check (4-gram overlap, opener, ending).
+- Block vs. warn validation split.
+- Skip-slot rule (exit 0 on total failure, logs to state/skips.json).
+- FFmpeg visual variation (grade, noise, vignette, per-clip zoom+drift, flip).
+- Ambience layer (room/rain/wind via anoisesrc).
+- Voice + ambience anti-repeat (no two consecutive same).
+- Clip-pair memory.
+- Format rotation every 7 sessions.
+- Separate Facebook caption.
+- PAUSE_UPLOADS kill switch, MAX_UPLOADS_PER_DAY cap.
+"""
 import asyncio
 import json
 import os
@@ -38,20 +57,23 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 YT_CLIENT_ID = os.getenv("YOUTUBE_CLIENT_ID", "")
 YT_CLIENT_SECRET = os.getenv("YOUTUBE_CLIENT_SECRET", "")
 YT_REFRESH_TOKEN = os.getenv("YOUTUBE_REFRESH_TOKEN", "")
+FB_PAGE_ID = os.getenv("FB_PAGE_ID", "")
+FB_PAGE_ACCESS_TOKEN = os.getenv("FB_PAGE_ACCESS_TOKEN", "")
+FB_API_VERSION = os.getenv("FB_API_VERSION", "v26.0")
 
 GEMINI_MODELS = [os.getenv("GEMINI_MODEL")] if os.getenv("GEMINI_MODEL") else [
     "gemini-flash-latest", "gemini-3-flash-preview"]
 GROQ_MODELS = [os.getenv("GROQ_MODEL")] if os.getenv("GROQ_MODEL") else [
-    "openai/gpt-oss-120b", "qwen/qwen3.6-27b"]
+    "openai/gpt-oss-120b", "qwen/qwen3.8-27b"]
 
 PRIVACY = (os.getenv("PRIVACY") or "private").strip().lower()
 DRY_RUN = (os.getenv("DRY_RUN") or "false").strip().lower() == "true"
 DISCLOSE_SYNTHETIC = env_bool("DISCLOSE_SYNTHETIC", True)
+PAUSE_UPLOADS = env_bool("PAUSE_UPLOADS", False)
+MAX_UPLOADS_PER_DAY = env_int("MAX_UPLOADS_PER_DAY", 3)
 
-# Speed is 25% faster. Pitch increased slightly to 7 for a brighter tone.
 VOICE_RATE = env_int("VOICE_RATE", 25)
-VOICE_PITCH = env_int("VOICE_PITCH", 7)
-
+VOICE_PITCH = env_int("VOICE_PITCH", 12)
 SCENE_THRESHOLD = env_float("SCENE_THRESHOLD", 0.4)
 HOOK_SFX = env_bool("HOOK_SFX", True)
 HOOK_BOOST = env_float("HOOK_BOOST", 1.25)
@@ -64,9 +86,11 @@ FONT_DIR = "fonts"
 TAIL = 0.40
 MIN_WORDS, MAX_WORDS = 90, 210
 MIN_SECONDS, MAX_SECONDS = 15.0, 175.0
+FB_MAX_SECONDS = env_int("FB_MAX_SECONDS", 90)
 
 PAUSE_SCALE = env_float("PAUSE_SCALE", 1.0)
-PAUSES = {k: v * PAUSE_SCALE for k, v in {"none": 0.10, "short": 0.32, "beat": 0.70, "long": 1.20}.items()}
+PAUSES = {k: v * PAUSE_SCALE for k, v in
+          {"none": 0.10, "short": 0.32, "beat": 0.70, "long": 1.20}.items()}
 GROUP_MAX_WORDS = 45
 GROUP_RATE_GAP = 8
 GROUP_PITCH_GAP = 4
@@ -176,7 +200,7 @@ ENDINGS = [
     "a last line that admits the truth they'd been avoiding",
     "a last line that reframes the whole story with one word",
 ]
-FORMATS = [
+FORMAT_ROTATION = [
     "a story told in past tense, calm and precise",
     "a story told in present tense as it's relived",
     "a series of moments strung together like a memory",
@@ -212,7 +236,21 @@ CLICHES = re.compile(
     r"time heals all wounds|head over heels|walking on air|heart skipped a beat|"
     r"heart pounded|sent chills down|shivers down my spine|blood ran cold|"
     r"to this day|i never believed)", re.I)
-BAD_OPENERS = re.compile(r"^(hey|hi|hello|welcome|so|okay|ok|alright|have you ever|let me tell you|this is a story)\b", re.I)
+BAD_OPENERS = re.compile(
+    r"^(hey|hi|hello|welcome|so|okay|ok|alright|have you ever|let me tell you|this is a story)\b",
+    re.I)
+
+GRADES = [
+    None,
+    "eq=contrast=1.05:brightness=0.02:saturation=1.15:gamma=0.96",
+    "eq=contrast=1.08:brightness=-0.01:saturation=0.90:gamma=1.05",
+    "curves=preset=medium_contrast",
+    "curves=preset=vintage",
+    "curves=preset=lighter",
+    "colorchannelmixer=rr=1.05:gg=0.98:bb=0.95",
+    "colorchannelmixer=rr=0.95:gg=0.98:bb=1.08",
+]
+AMBIENCE_POOL = ["off", "off", "room", "rain", "wind"]
 
 
 # ------------------------------------------------------------------ history
@@ -225,6 +263,61 @@ def load_history():
 def save_history(history):
     STATE.parent.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(history[-300:], indent=1))
+
+def log_skip(reason):
+    path = STATE.parent / "skips.json"
+    skips = []
+    try:
+        skips = json.loads(path.read_text())
+    except Exception:
+        pass
+    skips.append({"date": time.strftime("%Y-%m-%d %H:%M:%S"), "reason": reason})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(skips[-100:], indent=1))
+
+
+def normalize_script_text(script):
+    text = " ".join(l["text"] for l in script["script"]).lower()
+    text = re.sub(r"[^a-z' ]", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+def ngrams_from_text(text, n=4):
+    toks = text.split()
+    return set(tuple(toks[i:i + n]) for i in range(len(toks) - n + 1))
+
+def channel_distinctiveness(script, history):
+    """Return dict of distinctiveness components against the last 50 stories."""
+    new_text = normalize_script_text(script)
+    new_4g = ngrams_from_text(new_text, 4)
+    new_opener = " ".join(script["script"][0]["text"].lower().split()[:3])
+    new_end_3g = ngrams_from_text(script["script"][-1]["text"], 3)
+
+    max_4g = 0.0
+    opener_match = False
+    max_end = 0.0
+
+    for h in history[-50:]:
+        old_text = h.get("script_text", "")
+        if old_text:
+            old_4g = ngrams_from_text(old_text, 4)
+            if new_4g and old_4g:
+                overlap = len(new_4g & old_4g) / len(new_4g | old_4g)
+                max_4g = max(max_4g, overlap)
+        if h.get("opener_3w") == new_opener:
+            opener_match = True
+        old_end = h.get("end_line", "")
+        if old_end:
+            old_end_3g = ngrams_from_text(old_end, 3)
+            if new_end_3g and old_end_3g:
+                sim = len(new_end_3g & old_end_3g) / len(new_end_3g | old_end_3g)
+                max_end = max(max_end, sim)
+
+    return {
+        "max_4g_overlap": round(max_4g, 3),
+        "opener_match": opener_match,
+        "max_end_overlap": round(max_end, 3),
+    }
+
 
 def words_of(text):
     return set(re.findall(r"[a-z']+", text.lower()))
@@ -241,6 +334,10 @@ def pick_fresh(pool, recent):
     fresh = [p for p in pool if p not in recent]
     return random.choice(fresh or pool)
 
+def pick_format(history):
+    n = len(history)
+    return FORMAT_ROTATION[(n // 7) % len(FORMAT_ROTATION)]
+
 
 # ------------------------------------------------------------------ 1. script
 def build_prompt(recent_titles, history):
@@ -248,28 +345,35 @@ def build_prompt(recent_titles, history):
         "perspective": random.choice(PERSPECTIVES),
         "genre": pick_fresh(GENRES, [h.get("genre") for h in history][-10:]),
         "setting": pick_fresh(SETTINGS, [h.get("setting") for h in history][-8:]),
-        "format": pick_fresh(FORMATS, [h.get("format") for h in history][-3:]),
+        "format": pick_format(history),
         "hook": random.choice(HOOK_STYLES),
         "twist": pick_fresh(TWISTS, [h.get("twist") for h in history][-6:]),
         "ending": random.choice(ENDINGS),
     }
     avoid = "; ".join(recent_titles[-15:]) or "none yet"
-    
+
+    # Show 2 recent stories as style reference (not to copy)
+    examples = []
+    for h in history[-8:]:
+        preview = h.get("script_preview", "")
+        if preview:
+            examples.append(preview)
+    random.shuffle(examples)
+    examples = examples[:2]
+    example_block = ""
+    if examples:
+        example_block = (
+            "\nSTYLE REFERENCE (do NOT copy these; they show the tone and structure we want):\n"
+            + "\n---\n".join(examples) + "\n---\n"
+        )
+
     prompt = f"""You are an elite storyteller who writes for YouTube Shorts. ONE narrator reads your story aloud, calm and precise, over a soft background video. It must hook in the first second and never let go. Write ONE original, fictional story about a real human moment.
 
 CRITICAL PERSPECTIVE RULE:
 You MUST follow this exact perspective: {dna['perspective']}
-- If FIRST-PERSON: The narrator is telling their OWN experience (I, me, my). Example: "I walked into the empty apartment. It smelled like rain."
-- If THIRD-PERSON: The narrator is observing someone else (He, She, They, or a specific name). Example: "He walked into the empty apartment. He looked tired."
-- Do NOT mix perspectives. Stick to the assigned one.
-
-WHAT THE STORY IS
-A small, specific, true-feeling moment from a real life. It can be about:
-- Love: falling, breaking, healing, watching someone move on.
-- Friendship: drifting apart, one perfect moment, the friend who was lost.
-- School: the last day, a hallway moment, the teacher who saw them.
-- Family: a small fight, the moment they saw their parents as people.
-- Everyday life: a random Tuesday, a small decision that changed everything.
+- If FIRST-PERSON: The narrator is telling their OWN experience (I, me, my).
+- If THIRD-PERSON: The narrator is observing someone else (He, She, They, or a specific name).
+- Do NOT mix perspectives.
 
 THIS STORY'S DNA
 - Genre: {dna['genre']}
@@ -279,66 +383,40 @@ THIS STORY'S DNA
 - Emotional twist: {dna['twist']}
 - Ending: {dna['ending']}
 - Do NOT reuse the topic, names or ideas of these recent titles: {avoid}
-
-THE HOOK (line 1) — the most important line
-- Spoken right at the start, before the viewer can scroll.
-- 6 to 14 words. ONE complete, specific, devastating, or quietly resonant statement.
-- Never start with a greeting or filler. Never end line 1 with "...".
+{example_block}
+QUALITY REQUIREMENTS (YouTube's 2026 inauthentic content policy — read carefully):
+1. SPECIFICITY: Include at least 4 concrete, hyper-specific details that only this story would have (an object, a time, a sound, a small gesture). Not "a sad song" — "the crackling radio playing a forgotten country station."
+2. ORIGINAL PERSPECTIVE: The narrator must state ONE small, plain-spoken opinion or lesson in their own words. Not a proverb, not a bumper sticker.
+3. PLAIN LANGUAGE: Write at simple reading level (grade 5-6). Avoid fancy words. Avoid stock AI phrases: "a testament to," "a whirlwind of emotions," "in that moment," "little did I know," "time heals all wounds."
+4. SHOW, DON'T TELL: Concrete actions and objects, not abstract emotions.
+5. COMPLETE ARC: Beginning, turn, resolution. Even a sad story must have a full arc.
+6. NO SHOCK: No cruelty, no self-harm, no violence, no medical/financial/legal advice. The narrator is an ordinary person, not an expert.
+7. NO REAL PEOPLE: No real names, brands, events, or celebrities.
 
 STRUCTURE (125 to 155 words in total, 8 to 12 lines)
-1. HOOK (line 1) — the devastating statement.
-2. GROUNDING (lines 2-3) — who, when, where, plus one vivid specific memory-detail. Move fast.
-3. THE BUILD (lines 4-8) — small, specific moments that escalate. Show, don't tell. Never repeat a beat.
-4. THE TURN (lines 9-10) — the realization, the end, or the truth they couldn't see then.
-5. TWIST + LAST LINE (final 1-2 lines) — deliver the twist, then land the ending. When possible, echo the hook so the Short loops on replay.
+1. HOOK (line 1) — 6 to 14 words, specific and devastating. No greeting/filler. Never end with "...".
+2. GROUNDING (lines 2-3) — who, when, where, one vivid detail.
+3. THE BUILD (lines 4-8) — escalating moments. Show, don't tell.
+4. THE TURN (lines 9-10) — realization or truth.
+5. TWIST + LAST LINE (final 1-2 lines) — deliver twist, loop back to hook if possible.
 
-WRITING CRAFT
-- Written to be HEARD. Natural spoken English. Short sentences.
-- Be specific. Exact dates, times, objects, songs, colours, weather.
-- Show, do not tell. Never write "He was sad". Show what he sees, hears, and does.
-- Imply, do not explain. Keep the deepest feeling half-stated.
-
-CRITICAL RULE FOR PUNCTUATION (TO AVOID UPTALK):
-- NEVER end a line with a comma (,) unless it is a direct cliffhanger where the next line completes the sentence instantly.
-- End sentences with a PERIOD (.) to force the narrator to drop their pitch. 
+PUNCTUATION RULE (AVOID UPTALK):
+- NEVER end a line with a comma (,) unless pause is "none" and next line completes the sentence.
+- End lines with PERIOD (.) so voice drops pitch.
 
 LINES AND PAUSES
-- Every line has a "pause": the silence AFTER it, before the next line.
-  * "none" = the thought continues into the next line. (Only use for mid-sentence cliffhangers).
-  * "short" = the default. A brief breath (~0.3s).
-  * "beat" = a dramatic pause (~0.7s). At most 4 in the whole story.
-  * "long" = a heavy silence (~1.2s). At most 1 in the whole story.
-- TWO-PART REVEALS: If line B is the punchline of line A ("He said he was fine." / "He wasn't."), line A MUST end with a PERIOD and have pause "short" or "beat".
+- "none" = mid-sentence continuation only.
+- "short" = default breath (~0.3s).
+- "beat" = dramatic pause (~0.7s), max 4.
+- "long" = heavy silence (~1.2s), max 1.
 
-DELIVERY AND METADATA
-- narrator_gender must be exactly "male" or "female".
-- Each line has an emotion, one of: {', '.join(EMOTIONS)}. 
-- title: max 70 characters. summary: 2 sentences, max 250 characters.
-- hashtags: exactly 3 topical single words. keywords: 5 to 8 short search phrases.
+SAFETY
+No real people/brands/events, no sexual content, minors, self-harm, drugs, hate, gore.
 
-Output ONLY a JSON object, no markdown, in this exact shape:
+Output ONLY JSON:
 {{"title": "...", "summary": "...", "hashtags": ["a","b","c"], "keywords": ["..."], "narrator_gender": "male",
  "script": [{{"text": "...", "emotion": "reflective", "pause": "short"}}]}}"""
     return prompt, dna
-
-
-def build_editor_prompt(draft, perspective):
-    return f"""You are a ruthless script editor for viral YouTube Shorts about real human moments. Improve the DRAFT below and return the improved version.
-
-EDIT GOALS, in this order
-1. Make the hook (line 1) sharper, more specific and more devastating. 6 to 14 words.
-2. Cut filler. Delete any line that does not add a NEW specific detail or move the story forward.
-3. Replace generic words with concrete, specific details.
-4. Show, do not tell. Replace any statement of feeling with what the person sees, hears or does.
-5. Every line is ONE complete thought. Keep each line's "pause" (none, short, beat, long).
-6. CRITICAL PERSPECTIVE CHECK: Ensure the entire script strictly follows this rule: {perspective}. Do not mix perspectives.
-7. CRITICAL PUNCTUATION CHECK: Make sure every line ends with a PERIOD (.) or a QUESTION MARK (?) if it's a literal question. NEVER end a line with a comma just to force a pause. If a line ends with a comma, change it to a period so the voice drops its pitch.
-8. Keep the core idea and twist. Keep one narrator, 125 to 155 words, 8 to 12 lines.
-
-Return ONLY the improved JSON object in exactly the same shape as the draft. No markdown.
-
-DRAFT:
-{json.dumps(draft, ensure_ascii=False)}"""
 
 
 def extract_json(text):
@@ -378,16 +456,12 @@ def polish_delivery(lines):
             if big > 4:
                 l["pause"] = "short"
     lines[-1]["pause"] = "short"
-    
-    # FIX UPTALK: If a line has a pause, it MUST end with a period. 
     for l in lines[1:-1]:
         if l["text"].endswith((",", "—", "-", ";", ":")) and l["pause"] != "none":
             l["text"] = l["text"].rstrip(",— -;:") + "."
-            
     for l in lines[:-1]:
         if l["pause"] == "none" and l["text"].endswith("."):
             l["text"] = l["text"][:-1] + ","
-            
     allowed, seen = max(1, n // 3), 0
     for l in lines[1:]:
         if "!" in l["text"]:
@@ -399,12 +473,14 @@ def polish_delivery(lines):
     def soften(m):
         nonlocal caps
         caps += 1
-        return m.group(0) if caps <= 2 else m.group(0).lower()
+        # Raised cap from 2 to 5 so emphasis survives to captions
+        return m.group(0) if caps <= 5 else m.group(0).lower()
     for l in lines:
         l["text"] = re.sub(r"\b[A-Z]{2,}\b", soften, l["text"])
 
 
 def validate_script(d, recent_titles):
+    """Block-level validation. Raises on any failure."""
     title = clean_text(d.get("title", ""))
     if not title:
         raise ValueError("missing title")
@@ -421,7 +497,7 @@ def validate_script(d, recent_titles):
             raise ValueError("bad script line")
         label = re.match(r"^([A-Z][a-z]{1,14}):\s", text)
         if label and label.group(1).lower() not in OK_LABELS:
-            raise ValueError("line starts with a speaker label (must be one narrator)")
+            raise ValueError("speaker label found")
         pause = str(ln.get("pause", "short")).lower()
         lines.append({"text": text, "emotion": emo if emo in EMOTIONS else "neutral",
                       "pause": pause if pause in PAUSES else "short"})
@@ -429,11 +505,11 @@ def validate_script(d, recent_titles):
         raise ValueError("line count out of range")
     hook = lines[0]["text"]
     if hook.endswith("...") and len(hook.split()) <= 8:
-        raise ValueError("hook line left unfinished")
+        raise ValueError("hook unfinished")
     if BAD_OPENERS.match(hook):
-        raise ValueError("weak hook (greeting or filler opener)")
+        raise ValueError("weak hook opener")
     if len(hook.split()) > 16:
-        raise ValueError("hook is too long")
+        raise ValueError("hook too long")
     n_words = sum(len(l["text"].split()) for l in lines)
     if not MIN_WORDS <= n_words <= MAX_WORDS:
         raise ValueError(f"word count {n_words} out of range")
@@ -444,7 +520,7 @@ def validate_script(d, recent_titles):
     if found:
         raise ValueError(f"cliche found: {found.group(0)}")
     if too_similar(title, recent_titles):
-        raise ValueError("too similar to a recent title")
+        raise ValueError("too similar to recent title")
     seen_extra = False
     for l in lines[1:]:
         if l["emotion"] == "shout":
@@ -461,6 +537,18 @@ def validate_script(d, recent_titles):
         "narrator_gender": gender,
         "script": lines,
     }
+
+
+def log_warnings(script):
+    """Non-blocking quality signals. Log only."""
+    n_words = sum(len(l["text"].split()) for l in script["script"])
+    n_lines = len(script["script"])
+    if n_lines and n_words / n_lines > 14:
+        log(f"  warn: avg words/line {n_words / n_lines:.1f} (high)")
+    if n_words > 175:
+        log(f"  warn: word count {n_words} (long)")
+    if n_words < 110:
+        log(f"  warn: word count {n_words} (short)")
 
 
 def call_gemini(prompt, model):
@@ -491,18 +579,6 @@ def call_llm(provider, model, prompt):
     return call_gemini(prompt, model) if provider == "gemini" else call_groq(prompt, model)
 
 
-def polish_script(draft, provider, model, recent, perspective):
-    try:
-        log("Editor pass: sharpening hook and cutting filler")
-        raw = call_llm(provider, model, build_editor_prompt(draft, perspective))
-        better = validate_script(extract_json(raw), recent)
-        log(f"Editor pass ok. Hook: {better['script'][0]['text']}")
-        return better
-    except Exception as e:
-        log(f"  editor pass skipped, keeping first draft ({str(e)[:150]})")
-        return draft
-
-
 def get_script(history):
     recent = [h.get("title", "") for h in history][-40:]
     attempts = []
@@ -511,18 +587,29 @@ def get_script(history):
     if GROQ_API_KEY:
         attempts += [("groq", m) for m in GROQ_MODELS]
     if not attempts:
-        raise RuntimeError("Add GEMINI_API_KEY or GROQ_API_KEY to your GitHub Secrets.")
+        raise RuntimeError("Add GEMINI_API_KEY or GROQ_API_KEY")
     last = None
     for i in range(7):
         provider, model = attempts[i % len(attempts)]
         try:
             log(f"Writing story with {provider} / {model} (try {i + 1})")
             prompt, dna = build_prompt(recent, history)
-            log(f"  perspective: {dna['perspective']} | genre: {dna['genre']}")
-            draft = validate_script(extract_json(call_llm(provider, model, prompt)), recent)
-            script = polish_script(draft, provider, model, recent, dna['perspective'])
+            log(f"  perspective: {dna['perspective'][:30]} | genre: {dna['genre']}")
+            script = validate_script(extract_json(call_llm(provider, model, prompt)), recent)
             script["dna"] = dna
-            log(f"Story ok: {script['title']}")
+
+            # Channel-level distinctiveness (block)
+            d = channel_distinctiveness(script, history)
+            if d["max_4g_overlap"] > 0.30:
+                raise ValueError(f"4-gram overlap {d['max_4g_overlap']:.2f} > 0.30")
+            if d["opener_match"]:
+                raise ValueError("opener matches recent story")
+            if d["max_end_overlap"] > 0.70:
+                raise ValueError(f"ending overlap {d['max_end_overlap']:.2f} > 0.70")
+            script["distinctiveness"] = d
+
+            log_warnings(script)
+            log(f"Story ok: {script['title']} | 4g={d['max_4g_overlap']:.2f} end={d['max_end_overlap']:.2f}")
             return script
         except Exception as e:
             last = e
@@ -546,7 +633,8 @@ def mp3_to_wav(src, dst):
 
 def preset(emotion):
     r, p, v = EMOTION_OFFSETS.get(emotion, EMOTION_OFFSETS["neutral"])
-    return (max(-50, min(60, VOICE_RATE + r)), max(-30, min(40, VOICE_PITCH + p)), max(-60, min(60, v)))
+    return (max(-50, min(60, VOICE_RATE + r)), max(-30, min(40, VOICE_PITCH + p)),
+            max(-60, min(60, v)))
 
 
 def smooth(params, prev):
@@ -561,6 +649,10 @@ def smooth(params, prev):
 async def tts_line(text, voice, params, out_mp3):
     import edge_tts
     rate, pitch, vol = params
+    # Integer-only formatting
+    rate = int(round(rate))
+    pitch = int(round(pitch))
+    vol = int(round(vol))
     last = None
     for attempt in range(4):
         v = 0 if attempt >= 2 else vol
@@ -585,14 +677,16 @@ async def tts_line(text, voice, params, out_mp3):
     raise RuntimeError(f"Edge TTS failed: {last}")
 
 
-async def pick_voice(gender):
+async def pick_voice(gender, history):
+    last_voice = history[-1].get("voice") if history else None
     pool = list(MALE_VOICES if gender == "male" else FEMALE_VOICES)
+    pool = [v for v in pool if v != last_voice] or pool
     try:
         import edge_tts
         available = {v["ShortName"] for v in await edge_tts.list_voices()}
         pool = [v for v in pool if v in available] or pool
     except Exception as e:
-        log(f"  could not check voice list ({str(e)[:100]}), using defaults")
+        log(f"  could not check voice list ({str(e)[:100]})")
     return random.choice(pool)
 
 
@@ -614,7 +708,8 @@ def plan_groups(lines):
             cur, words, anchor = [], 0, None
             continue
         off = EMOTION_OFFSETS.get(ln["emotion"], EMOTION_OFFSETS["neutral"])
-        if cur and (abs(off[0] - anchor[0]) > GROUP_RATE_GAP or abs(off[1] - anchor[1]) > GROUP_PITCH_GAP):
+        if cur and (abs(off[0] - anchor[0]) > GROUP_RATE_GAP
+                    or abs(off[1] - anchor[1]) > GROUP_PITCH_GAP):
             groups.append(cur)
             cur, words = [], 0
         if not cur:
@@ -659,7 +754,8 @@ def is_emphasis(word):
 
 
 def tts_safe(text):
-    return re.sub(r"[A-Za-z][A-Za-z']*", lambda m: m.group(0).lower() if is_emphasis(m.group(0)) else m.group(0), text)
+    return re.sub(r"[A-Za-z][A-Za-z']*",
+                  lambda m: m.group(0).lower() if is_emphasis(m.group(0)) else m.group(0), text)
 
 
 def quiet_cut(pcm, rate, lo, hi):
@@ -698,11 +794,9 @@ async def voice_group(idxs, lines, voice, params, tag):
     if len(idxs) > 1 and not matched:
         return None, rate
     if not words:
-        log("  no word timings returned, spreading words evenly")
         words = even_words(" ".join(l["text"] for l in glines), len(raw) / 2 / rate)
         matched = len(words) == len(line_of)
     if not matched:
-        log("  word count differs from the script, captions for this line use the voice's own words")
         line_of, emph = [idxs[0]] * len(words), [False] * len(words)
     spans, cur = [], [0]
     for j in range(1, len(idxs)):
@@ -741,17 +835,16 @@ async def voice_group(idxs, lines, voice, params, tag):
     return segs, rate
 
 
-async def build_audio(script):
+async def build_audio(script, history):
     WORK.mkdir(exist_ok=True)
-    voice = await pick_voice(script["narrator_gender"])
-    log(f"Narrator voice: {voice} (speed +{VOICE_RATE}%, pitch +{VOICE_PITCH}Hz, mode {GROUP_MODE})")
+    voice = await pick_voice(script["narrator_gender"], history)
+    script["_voice"] = voice
+    log(f"Narrator voice: {voice} (speed +{VOICE_RATE}%, pitch +{VOICE_PITCH}Hz)")
     lines = script["script"]
     groups = plan_groups(lines)
-    log(f"Voicing {len(lines)} lines as {len(groups)} takes")
     all_words, frames, rate, cursor = [], [], 48000, 0.0
     planned_gap_after = set()
-    prev = None
-    segments = []
+    prev, segments = None, []
     for gi, idxs in enumerate(groups):
         glines = [lines[i] for i in idxs]
         emotion = Counter(l["emotion"] for l in glines).most_common(1)[0][0]
@@ -759,11 +852,8 @@ async def build_audio(script):
         if emotion != "shout":
             params = smooth(params, prev)
         prev = None if emotion == "shout" else params
-        log(f"Take {gi + 1}/{len(groups)} ({emotion}, {sum(len(l['text'].split()) for l in glines)} words, "
-            f"{len(idxs)} line(s), speed {params[0]:+d}% pitch {params[1]:+d}Hz)")
         segs, rate = await voice_group(idxs, lines, voice, params, f"take_{gi}")
         if segs is None:
-            log("  voice word list did not match the script, voicing these lines one by one")
             segs = []
             for i in idxs:
                 one, rate = await voice_group([i], lines, voice, params, f"take_{gi}_{i}")
@@ -792,14 +882,12 @@ async def build_audio(script):
         out.setsampwidth(2)
         out.setframerate(rate)
         out.writeframes(b"".join(frames))
-    gaps = [(all_words[i]["start"] - all_words[i - 1]["end"], i) for i in range(1, len(all_words))
-            if (i - 1) not in planned_gap_after]
+    gaps = [(all_words[i]["start"] - all_words[i - 1]["end"], i)
+            for i in range(1, len(all_words)) if (i - 1) not in planned_gap_after]
     worst = max(gaps)[0] if gaps else 0.0
-    log(f"Pacing check: longest unplanned gap {worst:.2f}s, {len(planned_gap_after)} planned dramatic pause(s)")
+    log(f"Pacing check: longest unplanned gap {worst:.2f}s, {len(planned_gap_after)} planned pause(s)")
     if worst > GAP_FAIL:
-        raise RuntimeError(f"dead air of {worst:.2f}s between words (limit {GAP_FAIL}s)")
-    if worst > GAP_WARN:
-        log(f"  warning: a gap over {GAP_WARN}s was not marked as a dramatic pause")
+        raise RuntimeError(f"dead air {worst:.2f}s (limit {GAP_FAIL}s)")
     return all_words, cursor
 
 
@@ -877,7 +965,8 @@ def local_backgrounds():
     found = []
     for d in MEDIA_DIRS:
         if d.exists():
-            found += [p for p in d.iterdir() if p.suffix.lower() in VIDEO_EXTS and p.stat().st_size > 100_000]
+            found += [p for p in d.iterdir()
+                      if p.suffix.lower() in VIDEO_EXTS and p.stat().st_size > 100_000]
     return sorted(found)
 
 
@@ -898,18 +987,13 @@ def fetch_backgrounds():
         dur = probe_duration(p)
         if dur:
             sources.append({"id": p.name, "duration": dur, "path": p, "source": "local"})
-        else:
-            log(f"  skipping unreadable background file: {p.name}")
     if sources:
-        log(f"Found {len(sources)} background video(s): " +
-            ", ".join(f"{s['id']} ({s['duration']:.0f}s)" for s in sources))
+        log(f"Found {len(sources)} background video(s)")
         return sources
-    
-    raise RuntimeError("No background video found. Put .mp4 files in the 'media' or 'backgrounds' folder.")
+    raise RuntimeError("No background video found in media/ or backgrounds/")
 
 
 _scene_cache = {}
-
 
 def scene_boundaries(src):
     key = str(src["path"])
@@ -919,11 +1003,12 @@ def scene_boundaries(src):
     try:
         r = subprocess.run(
             ["ffmpeg", "-hide_banner", "-i", key, "-an", "-vf",
-             f"fps=10,scale=320:-2,select='gt(scene,{SCENE_THRESHOLD})',showinfo", "-f", "null", "-"],
+             f"fps=10,scale=320:-2,select='gt(scene,{SCENE_THRESHOLD})',showinfo",
+             "-f", "null", "-"],
             capture_output=True, text=True, timeout=300)
         times = [float(t) for t in re.findall(r"pts_time:([0-9.]+)", r.stderr)]
-    except Exception as e:
-        log(f"  scene detection skipped for {src['id']}: {str(e)[:100]}")
+    except Exception:
+        pass
     _scene_cache[key] = times
     return times
 
@@ -933,19 +1018,24 @@ def snap_start(src, needed):
     if room <= 0.5:
         return 0.0
     starts = [0.0] + [t for t in scene_boundaries(src) if t <= room]
-    if len(starts) > 1:
-        return random.choice(starts)
-    return random.uniform(0, room)
+    return random.choice(starts) if len(starts) > 1 else random.uniform(0, room)
 
 
-def plan_whole(sources, total, recent):
+def plan_whole(sources, total, recent, recent_pairs):
     plan, covered, prev = [], 0.0, None
     usage = {s["id"]: recent.get(s["id"], 0) for s in sources}
     while covered < total - 0.35:
         remaining = total - covered
         cands = [s for s in sources if s["id"] != prev] or sources
-        least = min(usage[s["id"]] for s in cands)
-        src = random.choice([s for s in cands if usage[s["id"]] == least])
+
+        def rank(s):
+            pair_pen = 1 if (prev and frozenset([prev, s["id"]]) in recent_pairs) else 0
+            return (pair_pen, usage[s["id"]])
+
+        cands.sort(key=rank)
+        best = rank(cands[0])
+        tier = [s for s in cands if rank(s) == best]
+        src = random.choice(tier)
         if src["duration"] <= remaining:
             start, length = 0.0, src["duration"]
         else:
@@ -963,47 +1053,142 @@ def make_boom(path):
          "-f", "lavfi", "-i", "anoisesrc=color=pink:duration=0.8:sample_rate=48000:amplitude=0.6",
          "-filter_complex",
          "[0:a]volume=0.55,afade=t=in:st=0:d=0.03,afade=t=out:st=0.10:d=0.70[lo];"
-         "[1:a]lowpass=f=1400,highpass=f=180,volume=0.45,afade=t=in:st=0:d=0.01,afade=t=out:st=0:d=0.22[hi];"
-         "[lo][hi]amix=inputs=2:duration=longest:normalize=0,aformat=sample_rates=48000:channel_layouts=mono",
+         "[1:a]lowpass=f=1400,highpass=f=180,volume=0.45,afade=t=in:st=0:d=0.01,"
+         "afade=t=out:st=0:d=0.22[hi];"
+         "[lo][hi]amix=inputs=2:duration=longest:normalize=0,"
+         "aformat=sample_rates=48000:channel_layouts=mono",
          str(path)])
 
 
-def render(sources, duration, hook_end, recent):
-    plan = plan_whole(sources, duration, recent)
+def make_ambience(kind, duration, out_path):
+    """Generate a synthetic ambience audio file."""
+    try:
+        if kind == "room":
+            run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                 "-f", "lavfi",
+                 "-i", f"anoisesrc=color=pink:duration={duration}:sample_rate=48000:amplitude=0.04",
+                 "-af", "highpass=f=80,lowpass=f=2000", str(out_path)])
+        elif kind == "rain":
+            run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                 "-f", "lavfi",
+                 "-i", f"anoisesrc=color=white:duration={duration}:sample_rate=48000:amplitude=0.15",
+                 "-af", "highpass=f=400,lowpass=f=6000", str(out_path)])
+        elif kind == "wind":
+            run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                 "-f", "lavfi",
+                 "-i", f"anoisesrc=color=brown:duration={duration}:sample_rate=48000:amplitude=0.20",
+                 "-af", "highpass=f=60,lowpass=f=1200", str(out_path)])
+        else:
+            return False
+        return out_path.exists() and out_path.stat().st_size > 1000
+    except Exception as e:
+        log(f"  ambience {kind} failed: {str(e)[:100]}")
+        return False
+
+
+def pick_look(history, script):
+    used_grades = [h.get("look", {}).get("grade") for h in history[-6:]]
+    grade_pool = [g for g in GRADES if g not in used_grades] or GRADES
+    last_amb = history[-1].get("ambience") if history else None
+    amb_pool = [a for a in AMBIENCE_POOL if a != last_amb] or AMBIENCE_POOL
+    look = {
+        "grade": random.choice(grade_pool),
+        "noise": random.choice([None, "noise=alls=5:allf=t+u"]),
+        "vignette": random.choice([None, None, "vignette=PI/6"]),
+        "flip": random.random() < 0.35,
+        "ambience": random.choice(amb_pool),
+    }
+    return look
+
+
+def render(sources, duration, hook_end, recent, recent_pairs, look):
+    plan = plan_whole(sources, duration, recent, recent_pairs)
     n = len(plan)
-    log(f"Rendering video with FFmpeg: {n} whole clip(s): " + ", ".join(f"{s['id']} ({l:.0f}s)" for s, _, l in plan))
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
     chains = []
+
+    # Per-clip: random zoom (10-18%), drift, optional flip
     for i, (src, start, length) in enumerate(plan):
         cmd += ["-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", str(src["path"])]
-        chains.append(f"[{i}:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
-                      f"setsar=1,fps=30,format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
+        zoom = random.uniform(1.10, 1.18)
+        w_in, h_in = int(1080 * zoom), int(1920 * zoom)
+        flip = "hflip," if (look["flip"] and random.random() < 0.5) else ""
+        dx = random.uniform(-30, 30)
+        dy = random.uniform(-30, 30)
+        chains.append(
+            f"[{i}:v]scale={w_in}:{h_in}:force_original_aspect_ratio=increase,"
+            f"crop=1080:1920:x='(iw-1080)/2+{dx:.1f}*sin(2*PI*t/10)':y='(ih-1920)/2+{dy:.1f}*cos(2*PI*t/12)',"
+            f"{flip}setsar=1,fps=30,format=yuv420p,setpts=PTS-STARTPTS[v{i}]"
+        )
+
+    input_count = n
     cmd += ["-i", str(WORK / "voiceover.wav")]
-    voice_idx = n
+    voice_idx = input_count
+    input_count += 1
+
     use_sfx = HOOK_SFX
     if use_sfx:
         try:
             make_boom(WORK / "boom.wav")
             cmd += ["-i", str(WORK / "boom.wav")]
-        except Exception as e:
-            log(f"  impact sound skipped: {str(e)[:150]}")
+            boom_idx = input_count
+            input_count += 1
+        except Exception:
             use_sfx = False
+
+    use_amb = False
+    amb_kind = look.get("ambience", "off")
+    if amb_kind != "off":
+        amb_path = WORK / f"amb_{amb_kind}.wav"
+        if make_ambience(amb_kind, duration + 2, amb_path):
+            cmd += ["-i", str(amb_path)]
+            amb_idx = input_count
+            input_count += 1
+            use_amb = True
+
     joined = "".join(f"[v{i}]" for i in range(n))
-    video = (f"{joined}concat=n={n}:v=1:a=0,tpad=stop_mode=clone:stop_duration=2,"
-             f"subtitles=work/captions.ass:fontsdir={FONT_DIR}[vout]")
-    voice = (f"[{voice_idx}:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
-             f"volume={HOOK_BOOST}:enable='lt(t,{hook_end:.2f})'")
+    look_parts = []
+    if look.get("grade"):
+        look_parts.append(look["grade"])
+    if look.get("noise"):
+        look_parts.append(look["noise"])
+    if look.get("vignette"):
+        look_parts.append(look["vignette"])
+    look_chain = ",".join(look_parts) + ("," if look_parts else "")
+
+    video = (
+        f"{joined}concat=n={n}:v=1:a=0,"
+        f"{look_chain}"
+        f"tpad=stop_mode=clone:stop_duration=2,"
+        f"subtitles=work/captions.ass:fontsdir={FONT_DIR}[vout]"
+    )
+
+    audio_parts = []
+    voice_chain = (f"[{voice_idx}:a]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
+                   f"volume={HOOK_BOOST}:enable='lt(t,{hook_end:.2f})'")
+    audio_parts.append(f"{voice_chain}[vo]")
+    mixers = ["[vo]"]
     if use_sfx:
-        audio = (f"{voice}[vo];[{voice_idx + 1}:a]volume=0.8[bm];"
-                 f"[vo][bm]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.93[aout]")
+        audio_parts.append(f"[{boom_idx}:a]volume=0.8[bm]")
+        mixers.append("[bm]")
+    if use_amb:
+        audio_parts.append(f"[{amb_idx}:a]volume=0.035[amb]")
+        mixers.append("[amb]")
+    if len(mixers) > 1:
+        audio_parts.append(
+            f"{''.join(mixers)}amix=inputs={len(mixers)}:duration=first:normalize=0,"
+            f"alimiter=limit=0.93[aout]")
     else:
-        audio = f"{voice},alimiter=limit=0.93[aout]"
+        audio_parts.append("[vo]alimiter=limit=0.93[aout]")
+    audio = ";".join(audio_parts)
+
     graph = ";".join(chains + [video, audio])
     out = WORK / "final.mp4"
     cmd += ["-filter_complex", graph, "-map", "[vout]", "-map", "[aout]",
             "-t", f"{duration:.2f}",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
-            "-profile:v", "high", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)]
+            "-profile:v", "high", "-c:a", "aac", "-b:a", "160k",
+            "-movflags", "+faststart", str(out)]
     run(cmd)
     return out, plan
 
@@ -1034,13 +1219,18 @@ def qa_check(path, expected):
 # ------------------------------------------------------------------ 5. metadata + upload
 def build_metadata(script, sources=None):
     topical = [h for h in script["hashtags"] if h][:3]
-    
-    # Force #Shorts to be first, then add Gemini's tags, then fallbacks if needed
     hashtags = ["Shorts"]
-    for h in topical + ["Storytime", "LifeStory"]:
+    for h in topical:
         if h.lower() not in [x.lower() for x in hashtags]:
             hashtags.append(h)
-            
+    extra = ["Storytime", "LifeStory", "TrueStory", "DailyStory",
+             "ShortFilm", "MicroDrama", "StorytimeShorts"]
+    random.shuffle(extra)
+    for h in extra:
+        if len(hashtags) >= 5:
+            break
+        if h.lower() not in [x.lower() for x in hashtags]:
+            hashtags.append(h)
     hashtags = hashtags[:5]
     summary = script["summary"] or script["title"]
     description = (
@@ -1060,6 +1250,16 @@ def build_metadata(script, sources=None):
     return {"title": script["title"], "description": description[:4800], "tags": tags}
 
 
+def build_fb_caption(script):
+    caption = (
+        f"{script['title']}\n\n"
+        f"{script['summary']}\n\n"
+        f"{' '.join('#' + h for h in script['hashtags'][:3])}\n\n"
+        "This is a fictional story written with AI and narrated with a synthetic voice."
+    )
+    return caption[:2000]
+
+
 def get_youtube():
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
@@ -1068,17 +1268,12 @@ def get_youtube():
         token=None, refresh_token=YT_REFRESH_TOKEN, client_id=YT_CLIENT_ID,
         client_secret=YT_CLIENT_SECRET, token_uri="https://oauth2.googleapis.com/token",
         scopes=["https://www.googleapis.com/auth/youtube.upload"])
-    try:
-        creds.refresh(Request())
-    except Exception as e:
-        raise RuntimeError(
-            "YouTube login failed. The refresh token is probably expired or wrong. "
-            "Check that your OAuth app is set to 'In production' and make a new token. "
-            f"Details: {str(e)[:200]}")
+    creds.refresh(Request())
     return build("youtube", "v3", credentials=creds, cache_discovery=False)
 
 
 def upload(youtube, path, meta):
+    """Upload to YouTube. NEVER drops containsSyntheticMedia."""
     from googleapiclient.errors import HttpError
     from googleapiclient.http import MediaFileUpload
     base = {
@@ -1088,22 +1283,20 @@ def upload(youtube, path, meta):
                    "containsSyntheticMedia": DISCLOSE_SYNTHETIC},
         "paidProductPlacementDetails": {"hasPaidProductPlacement": False},
     }
+    # Only drop paidProductPlacementDetails on 400. Never drop disclosure.
     attempts = [
         ("snippet,status,paidProductPlacementDetails", set()),
         ("snippet,status", {"paid"}),
-        ("snippet,status", {"paid", "synthetic"}),
     ]
     last_error = None
     for parts, drop in attempts:
         body = json.loads(json.dumps(base))
         if "paid" in drop:
             body.pop("paidProductPlacementDetails", None)
-        if "synthetic" in drop:
-            body["status"].pop("containsSyntheticMedia", None)
-        media = MediaFileUpload(str(path), mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True)
+        media = MediaFileUpload(str(path), mimetype="video/mp4",
+                                chunksize=8 * 1024 * 1024, resumable=True)
         req = youtube.videos().insert(part=parts, body=body, media_body=media)
         try:
-            log(f"Uploading as {PRIVACY} (parts: {parts}, dropped: {sorted(drop) or 'none'})")
             resp = None
             while resp is None:
                 _, resp = req.next_chunk(num_retries=5)
@@ -1111,57 +1304,170 @@ def upload(youtube, path, meta):
         except HttpError as e:
             last_error = e
             if e.resp.status == 400:
-                log(f"  YouTube returned 400, trying a simpler request: {str(e)[:200]}")
                 continue
             raise
-    raise RuntimeError(f"Upload failed: {last_error}")
+    raise RuntimeError(f"Upload failed (disclosure never dropped): {last_error}")
+
+
+def upload_to_facebook(video_path, caption):
+    if not FB_PAGE_ACCESS_TOKEN or not FB_PAGE_ID:
+        log("Facebook credentials missing. Skipping Facebook upload.")
+        return None
+    log("Starting Facebook Reels upload...")
+    video_size = os.path.getsize(video_path)
+    base_url = f"https://graph.facebook.com/{FB_API_VERSION}/{FB_PAGE_ID}/video_reels"
+    r = requests.post(base_url, data={"upload_phase": "start"},
+                      headers={"Authorization": f"Bearer {FB_PAGE_ACCESS_TOKEN}"}, timeout=60)
+    r.raise_for_status()
+    res = r.json()
+    video_id = res["video_id"]
+    upload_url = res["upload_url"]
+
+    with open(video_path, "rb") as f:
+        r = requests.post(upload_url, headers={
+            "Authorization": f"OAuth {FB_PAGE_ACCESS_TOKEN}",
+            "offset": "0",
+            "file_size": str(video_size)
+        }, data=f, timeout=600)
+        r.raise_for_status()
+
+    finish_payload = {
+        "upload_phase": "finish",
+        "video_id": video_id,
+        "video_state": "PUBLISHED",
+        "description": caption,
+        "is_ai_generated": "true",  # unverified; drop on 400
+    }
+    r = requests.post(base_url, data=finish_payload,
+                      headers={"Authorization": f"Bearer {FB_PAGE_ACCESS_TOKEN}"}, timeout=60)
+    if r.status_code == 400:
+        log("  is_ai_generated rejected; retrying without it")
+        finish_payload.pop("is_ai_generated", None)
+        r = requests.post(base_url, data=finish_payload,
+                          headers={"Authorization": f"Bearer {FB_PAGE_ACCESS_TOKEN}"}, timeout=60)
+    r.raise_for_status()
+
+    # Poll for publish confirmation
+    for i in range(10):
+        time.sleep(4)
+        r = requests.get(
+            f"https://graph.facebook.com/{FB_API_VERSION}/{video_id}?fields=status",
+            headers={"Authorization": f"Bearer {FB_PAGE_ACCESS_TOKEN}"}, timeout=30)
+        if r.ok:
+            status = r.json().get("status", {}).get("video_status")
+            if status in ("ready", "published"):
+                log(f"FB status: {status}")
+                return video_id
+    log("FB publish status not confirmed after polling")
+    return video_id
 
 
 # ------------------------------------------------------------------ main
-def check_settings():
+def check_settings(dry_run):
     missing = []
     if not (GEMINI_API_KEY or GROQ_API_KEY):
-        missing.append("GEMINI_API_KEY (or GROQ_API_KEY)")
+        missing.append("GEMINI_API_KEY or GROQ_API_KEY")
     if not local_backgrounds():
-        missing.append("a background: put .mp4 files in the 'media' or 'backgrounds' folder")
-    if not DRY_RUN:
-        for name, val in (("YOUTUBE_CLIENT_ID", YT_CLIENT_ID), ("YOUTUBE_CLIENT_SECRET", YT_CLIENT_SECRET),
+        missing.append("background videos in media/ or backgrounds/")
+    if not dry_run:
+        for name, val in (("YOUTUBE_CLIENT_ID", YT_CLIENT_ID),
+                          ("YOUTUBE_CLIENT_SECRET", YT_CLIENT_SECRET),
                           ("YOUTUBE_REFRESH_TOKEN", YT_REFRESH_TOKEN)):
             if not val:
                 missing.append(name)
     if PRIVACY not in ("private", "unlisted", "public"):
-        missing.append("PRIVACY must be private, unlisted or public")
+        missing.append("PRIVACY")
     if missing:
         raise RuntimeError("Missing settings: " + "; ".join(missing))
 
 
 def main():
-    check_settings()
+    dry_run = DRY_RUN or PAUSE_UPLOADS
+    if PAUSE_UPLOADS and not DRY_RUN:
+        log("PAUSE_UPLOADS is set. Running in DRY_RUN mode.")
+    check_settings(dry_run)
     WORK.mkdir(exist_ok=True)
+
     history = load_history()
-    script = get_script(history)
-    words, total = asyncio.run(build_audio(script))
+    today = time.strftime("%Y-%m-%d")
+    today_count = sum(1 for h in history if h.get("date") == today)
+    if not dry_run and today_count >= MAX_UPLOADS_PER_DAY:
+        log(f"Daily cap reached: {today_count}/{MAX_UPLOADS_PER_DAY}. Skipping.")
+        return
+
+    try:
+        script = get_script(history)
+    except Exception as e:
+        log(f"No valid script after retries: {e}")
+        log_skip(f"script generation failed: {str(e)[:100]}")
+        return
+
+    words, total = asyncio.run(build_audio(script, history))
     write_ass(words, WORK / "captions.ass")
     hook_end = max([w["end"] for w in words if w["line"] == 0] or [2.5]) + 0.25
+
     sources = fetch_backgrounds()
     recent = Counter(n for h in history[-20:] for n in h.get("backgrounds", []))
-    final, plan = render(sources, total, hook_end, recent)
+    recent_pairs = set()
+    for h in history[-10:]:
+        for p in h.get("clip_pairs", []):
+            recent_pairs.add(frozenset(p))
+
+    look = pick_look(history, script)
+    final, plan = render(sources, total, hook_end, recent, recent_pairs, look)
     qa_check(final, total)
+
     meta = build_metadata(script, sources)
     (WORK / "metadata.json").write_text(json.dumps(meta, indent=1))
     log(f"Title: {meta['title']}")
-    if DRY_RUN:
-        log("DRY RUN: skipping upload. Download final.mp4 from the run's Artifacts.")
+
+    if dry_run:
+        log("DRY RUN: skipping upload.")
         return
+
     video_id = upload(get_youtube(), final, meta)
-    log(f"Uploaded: https://youtube.com/shorts/{video_id}")
+    log(f"Uploaded to YouTube: https://youtube.com/shorts/{video_id}")
+
+    # Save history IMMEDIATELY after YouTube success
     dna = script.get("dna", {})
-    history.append({"date": time.strftime("%Y-%m-%d"), "title": script["title"],
-                    "genre": dna.get("genre"), "setting": dna.get("setting"),
-                    "format": dna.get("format"), "twist": dna.get("twist"),
-                    "backgrounds": sorted({s["id"] for s, _, _ in plan if s.get("source") == "local"}),
-                    "youtube_id": video_id})
+    entry = {
+        "date": today,
+        "title": script["title"],
+        "genre": dna.get("genre"),
+        "setting": dna.get("setting"),
+        "format": dna.get("format"),
+        "twist": dna.get("twist"),
+        "perspective": dna.get("perspective", "")[:30],
+        "backgrounds": sorted({s["id"] for s, _, _ in plan if s.get("source") == "local"}),
+        "clip_pairs": [sorted([plan[i][0]["id"], plan[i + 1][0]["id"]])
+                       for i in range(len(plan) - 1)],
+        "voice": script.get("_voice"),
+        "ambience": look.get("ambience"),
+        "look": {k: look.get(k) for k in ("grade", "noise", "vignette", "flip")},
+        "line_count": len(script["script"]),
+        "opener_3w": " ".join(script["script"][0]["text"].lower().split()[:3]),
+        "end_line": script["script"][-1]["text"],
+        "script_preview": " ".join(l["text"] for l in script["script"][:3])[:300],
+        "script_text": normalize_script_text(script),
+        "distinctiveness": script.get("distinctiveness", {}),
+        "youtube_id": video_id,
+    }
+    history.append(entry)
     save_history(history)
+
+    # Facebook (in try/except, never affects history)
+    if FB_PAGE_ACCESS_TOKEN and FB_PAGE_ID:
+        if total > FB_MAX_SECONDS:
+            log(f"Duration {total:.1f}s > Facebook limit {FB_MAX_SECONDS}s. Skipping FB.")
+        else:
+            try:
+                fb_id = upload_to_facebook(final, build_fb_caption(script))
+                if fb_id:
+                    log(f"Facebook Reels: {fb_id}")
+                    history[-1]["facebook_id"] = fb_id
+                    save_history(history)
+            except Exception as e:
+                log(f"Facebook upload failed: {e}")
 
 
 if __name__ == "__main__":
