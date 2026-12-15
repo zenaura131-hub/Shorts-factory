@@ -49,5 +49,43 @@
    "snaptik_7712836092193475847_hd.mp4"
   ],
   "youtube_id": "887oMYAY99w"
+ },
+ {
+  "date": "2026-12-15",
+  "title": "The Squeaky Hinge",
+  "genre": "a moment in the hallway you still think about",
+  "setting": "the kitchen of your childhood home",
+  "format": "a story told in past tense, calm and precise",
+  "twist": "the narrator was the one who ended it, and only now realizes they regret it",
+  "perspective": "FIRST-PERSON: The narrator is ",
+  "backgrounds": [
+   "snaptik_7701691876478340382_hd.mp4",
+   "snaptik_7717212062677552391_hd.mp4"
+  ],
+  "clip_pairs": [
+   [
+    "snaptik_7701691876478340382_hd.mp4",
+    "snaptik_7717212062677552391_hd.mp4"
+   ]
+  ],
+  "voice": "en-US-GuyNeural",
+  "ambience": "wind",
+  "look": {
+   "grade": "curves=preset=lighter",
+   "noise": null,
+   "vignette": "vignette=PI/6",
+   "flip": false
+  },
+  "line_count": 12,
+  "opener_3w": "it was a",
+  "end_line": "Today, I finally bought a screwdriver and a can of oil to fix it.",
+  "script_preview": "It was a regular Friday night. Nothing was supposed to happen. I sat on the yellow linoleum floor of my mother\u2019s kitchen. The clock over the stove ticked like a hammer hitting a nail.",
+  "script_text": "it was a regular friday night nothing was supposed to happen i sat on the yellow linoleum floor of my mother s kitchen the clock over the stove ticked like a hammer hitting a nail my best friend eli held a chipped blue mug between both hands he looked at the floor and asked if we could just talk about it i watched a loose cabinet hinge swing back and forth with a tiny squeak i wanted him to leave so i could finally be alone i stood up and told him i don't have anything left to say i thought i was winning a fight but i was just losing my favorite person the silence in that kitchen never really left i still think about that squeaky hinge every time i hear a door open today i finally bought a screwdriver and a can of oil to fix it",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "xCODKff5cZc"
  }
 ]
