@@ -87,5 +87,37 @@
    "max_end_overlap": 0.0
   },
   "youtube_id": "xCODKff5cZc"
+ },
+ {
+  "date": "2026-12-15",
+  "title": "The Ghost on the Line",
+  "genre": "a random Tuesday that changed everything",
+  "setting": "a call that goes straight to voicemail",
+  "format": "a story told in past tense, calm and precise",
+  "twist": "the narrator never actually told them how they felt",
+  "perspective": "THIRD-PERSON: The narrator is ",
+  "backgrounds": [
+   "snaptik_7712896852303056135_hd.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-SteffanNeural",
+  "ambience": "rain",
+  "look": {
+   "grade": "curves=preset=medium_contrast",
+   "noise": "noise=alls=5:allf=t+u",
+   "vignette": null,
+   "flip": false
+  },
+  "line_count": 12,
+  "opener_3w": "marcus stared at",
+  "end_line": "He finally admitted that he was calling a ghost who did not want to haunt him.",
+  "script_preview": "Marcus stared at the phone and asked when they stopped being friends. It was a Tuesday afternoon in a kitchen that smelled like burnt toast. He held a chipped blue mug that stayed cold despite the tea.",
+  "script_text": "marcus stared at the phone and asked when they stopped being friends it was a tuesday afternoon in a kitchen that smelled like burnt toast he held a chipped blue mug that stayed cold despite the tea he dialed leo's number and listened to the rhythmic lonely ringing marcus said to the empty room i am still here you know but the call went straight to a generic voicemail box that was full he remembered sharing a single pair of headphones on a yellow bus now he could not even get a digital signal to cross the distance he never told leo that he felt like a shadow without him he realized that some people did not get lost they just chose to leave marcus put the phone face down on the sticky wooden table he finally admitted that he was calling a ghost who did not want to haunt him",
+  "distinctiveness": {
+   "max_4g_overlap": 0.007,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "kT3bHmiZvCE"
  }
 ]
