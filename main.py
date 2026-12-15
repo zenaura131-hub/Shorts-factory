@@ -1,23 +1,5 @@
-"""Daily media task v6 — anti-inauthentic upgrade.
+"""Daily media task v7 — pitched stories + Facebook Reels integration."""
 
-Changes over v5:
-- Upload retry never drops containsSyntheticMedia.
-- History saved immediately after YouTube upload (before Facebook).
-- Facebook upload wrapped in try/except; API version configurable.
-- FB duration cap (90s).
-- Integer-only TTS rate/pitch/volume.
-- Emphasis cap raised from 2 to 5.
-- Channel-level distinctiveness block check (4-gram overlap, opener, ending).
-- Block vs. warn validation split.
-- Skip-slot rule (exit 0 on total failure, logs to state/skips.json).
-- FFmpeg visual variation (grade, noise, vignette, per-clip zoom+drift, flip).
-- Ambience layer (room/rain/wind via anoisesrc).
-- Voice + ambience anti-repeat (no two consecutive same).
-- Clip-pair memory.
-- Format rotation every 7 sessions.
-- Separate Facebook caption.
-- PAUSE_UPLOADS kill switch, MAX_UPLOADS_PER_DAY cap.
-"""
 import asyncio
 import json
 import os
@@ -60,6 +42,7 @@ YT_REFRESH_TOKEN = os.getenv("YOUTUBE_REFRESH_TOKEN", "")
 FB_PAGE_ID = os.getenv("FB_PAGE_ID", "")
 FB_PAGE_ACCESS_TOKEN = os.getenv("FB_PAGE_ACCESS_TOKEN", "")
 FB_API_VERSION = os.getenv("FB_API_VERSION", "v26.0")
+FB_ONLY = env_bool("FB_ONLY", False)
 
 GEMINI_MODELS = [os.getenv("GEMINI_MODEL")] if os.getenv("GEMINI_MODEL") else [
     "gemini-flash-latest", "gemini-3-flash-preview"]
@@ -286,7 +269,6 @@ def ngrams_from_text(text, n=4):
     return set(tuple(toks[i:i + n]) for i in range(len(toks) - n + 1))
 
 def channel_distinctiveness(script, history):
-    """Return dict of distinctiveness components against the last 50 stories."""
     new_text = normalize_script_text(script)
     new_4g = ngrams_from_text(new_text, 4)
     new_opener = " ".join(script["script"][0]["text"].lower().split()[:3])
@@ -352,7 +334,6 @@ def build_prompt(recent_titles, history):
     }
     avoid = "; ".join(recent_titles[-15:]) or "none yet"
 
-    # Show 2 recent stories as style reference (not to copy)
     examples = []
     for h in history[-8:]:
         preview = h.get("script_preview", "")
@@ -392,11 +373,16 @@ QUALITY REQUIREMENTS (YouTube's 2026 inauthentic content policy — read careful
 5. COMPLETE ARC: Beginning, turn, resolution. Even a sad story must have a full arc.
 6. NO SHOCK: No cruelty, no self-harm, no violence, no medical/financial/legal advice. The narrator is an ordinary person, not an expert.
 7. NO REAL PEOPLE: No real names, brands, events, or celebrities.
+8. HIGH-STAKES CONFLICT: Every story must have a clear, painful conflict. The character must WANT something badly and be BLOCKED. Examples: wanting to confess but losing the chance; wanting to be chosen but being second.
+9. ESCALATION: The middle of the story must make things WORSE before they get better. No flat middle. Each line should raise the tension or reveal a new painful detail.
+10. PUNCHY DIALOGUE: Include at least ONE line of direct dialogue in quotes. Example: He said, "I'm sorry." I said, "You're late."
+11. MICRO-DETAILS WITH EMOTIONAL WEIGHT: Use objects that carry pain — an unsent text, a kept receipt, a jacket that still smells like them.
+12. SHARP TURNS: Every 2-3 lines, there should be a small reversal or reveal. Avoid "and then" flow — use "but" and "until" turns.
 
 STRUCTURE (125 to 155 words in total, 8 to 12 lines)
 1. HOOK (line 1) — 6 to 14 words, specific and devastating. No greeting/filler. Never end with "...".
 2. GROUNDING (lines 2-3) — who, when, where, one vivid detail.
-3. THE BUILD (lines 4-8) — escalating moments. Show, don't tell.
+3. THE BUILD (lines 4-8) — escalating moments. Show, don't tell. Include dialogue.
 4. THE TURN (lines 9-10) — realization or truth.
 5. TWIST + LAST LINE (final 1-2 lines) — deliver twist, loop back to hook if possible.
 
@@ -439,6 +425,25 @@ def clean_text(t):
     return re.sub(r"\s+([.,!?;:])", r"\1", t)
 
 
+def enforce_pitch(lines):
+    """Make delivery punchier: shorter lines, more turns."""
+    new_lines = []
+    for l in lines:
+        text = l["text"]
+        if len(text.split()) > 18 and ". " in text:
+            parts = text.split(". ")
+            for i, part in enumerate(parts):
+                if part.strip():
+                    new_lines.append({
+                        "text": part.strip() + ("." if i < len(parts) - 1 else ""),
+                        "emotion": l["emotion"],
+                        "pause": "short" if i < len(parts) - 1 else l["pause"]
+                    })
+        else:
+            new_lines.append(l)
+    return new_lines
+
+
 def polish_delivery(lines):
     n = len(lines)
     if lines[0]["pause"] == "long":
@@ -473,14 +478,12 @@ def polish_delivery(lines):
     def soften(m):
         nonlocal caps
         caps += 1
-        # Raised cap from 2 to 5 so emphasis survives to captions
         return m.group(0) if caps <= 5 else m.group(0).lower()
     for l in lines:
         l["text"] = re.sub(r"\b[A-Z]{2,}\b", soften, l["text"])
 
 
 def validate_script(d, recent_titles):
-    """Block-level validation. Raises on any failure."""
     title = clean_text(d.get("title", ""))
     if not title:
         raise ValueError("missing title")
@@ -527,6 +530,7 @@ def validate_script(d, recent_titles):
             if seen_extra:
                 l["emotion"] = "sad"
             seen_extra = True
+    lines = enforce_pitch(lines)
     polish_delivery(lines)
     return {
         "title": title,
@@ -540,7 +544,6 @@ def validate_script(d, recent_titles):
 
 
 def log_warnings(script):
-    """Non-blocking quality signals. Log only."""
     n_words = sum(len(l["text"].split()) for l in script["script"])
     n_lines = len(script["script"])
     if n_lines and n_words / n_lines > 14:
@@ -598,7 +601,6 @@ def get_script(history):
             script = validate_script(extract_json(call_llm(provider, model, prompt)), recent)
             script["dna"] = dna
 
-            # Channel-level distinctiveness (block)
             d = channel_distinctiveness(script, history)
             if d["max_4g_overlap"] > 0.30:
                 raise ValueError(f"4-gram overlap {d['max_4g_overlap']:.2f} > 0.30")
@@ -649,7 +651,6 @@ def smooth(params, prev):
 async def tts_line(text, voice, params, out_mp3):
     import edge_tts
     rate, pitch, vol = params
-    # Integer-only formatting
     rate = int(round(rate))
     pitch = int(round(pitch))
     vol = int(round(vol))
@@ -1061,7 +1062,6 @@ def make_boom(path):
 
 
 def make_ambience(kind, duration, out_path):
-    """Generate a synthetic ambience audio file."""
     try:
         if kind == "room":
             run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
@@ -1107,7 +1107,6 @@ def render(sources, duration, hook_end, recent, recent_pairs, look):
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
     chains = []
 
-    # Per-clip: random zoom (10-18%), drift, optional flip
     for i, (src, start, length) in enumerate(plan):
         cmd += ["-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", str(src["path"])]
         zoom = random.uniform(1.10, 1.18)
@@ -1273,7 +1272,6 @@ def get_youtube():
 
 
 def upload(youtube, path, meta):
-    """Upload to YouTube. NEVER drops containsSyntheticMedia."""
     from googleapiclient.errors import HttpError
     from googleapiclient.http import MediaFileUpload
     base = {
@@ -1283,7 +1281,6 @@ def upload(youtube, path, meta):
                    "containsSyntheticMedia": DISCLOSE_SYNTHETIC},
         "paidProductPlacementDetails": {"hasPaidProductPlacement": False},
     }
-    # Only drop paidProductPlacementDetails on 400. Never drop disclosure.
     attempts = [
         ("snippet,status,paidProductPlacementDetails", set()),
         ("snippet,status", {"paid"}),
@@ -1336,7 +1333,7 @@ def upload_to_facebook(video_path, caption):
         "video_id": video_id,
         "video_state": "PUBLISHED",
         "description": caption,
-        "is_ai_generated": "true",  # unverified; drop on 400
+        "is_ai_generated": "true",
     }
     r = requests.post(base_url, data=finish_payload,
                       headers={"Authorization": f"Bearer {FB_PAGE_ACCESS_TOKEN}"}, timeout=60)
@@ -1347,7 +1344,6 @@ def upload_to_facebook(video_path, caption):
                           headers={"Authorization": f"Bearer {FB_PAGE_ACCESS_TOKEN}"}, timeout=60)
     r.raise_for_status()
 
-    # Poll for publish confirmation
     for i in range(10):
         time.sleep(4)
         r = requests.get(
@@ -1369,7 +1365,7 @@ def check_settings(dry_run):
         missing.append("GEMINI_API_KEY or GROQ_API_KEY")
     if not local_backgrounds():
         missing.append("background videos in media/ or backgrounds/")
-    if not dry_run:
+    if not dry_run and not FB_ONLY:
         for name, val in (("YOUTUBE_CLIENT_ID", YT_CLIENT_ID),
                           ("YOUTUBE_CLIENT_SECRET", YT_CLIENT_SECRET),
                           ("YOUTUBE_REFRESH_TOKEN", YT_REFRESH_TOKEN)):
@@ -1425,6 +1421,14 @@ def main():
         log("DRY RUN: skipping upload.")
         return
 
+    # FB_ONLY mode for testing Facebook alone
+    if FB_ONLY:
+        log("FB_ONLY mode: uploading to Facebook only")
+        fb_id = upload_to_facebook(final, build_fb_caption(script))
+        log(f"Facebook test result: {fb_id}")
+        return
+
+    # YouTube upload
     video_id = upload(get_youtube(), final, meta)
     log(f"Uploaded to YouTube: https://youtube.com/shorts/{video_id}")
 
@@ -1473,6 +1477,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception as exc:
-        print(f"\nERROR: {exc}", file=sys.stderr)
+    except Exception as e:
+        print(f"\nERROR: {e}", file=sys.stderr)
         sys.exit(1)
