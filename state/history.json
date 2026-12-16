@@ -157,5 +157,37 @@
    "max_end_overlap": 0.0
   },
   "youtube_id": "0URZbqGxahg"
+ },
+ {
+  "date": "2026-12-16",
+  "title": "The City We Never Wanted",
+  "genre": "the version of you that no longer exists",
+  "setting": "a city you moved to for them",
+  "format": "a story told in present tense as it's relived",
+  "twist": "the other person was going through the same thing, silently, at the same time",
+  "perspective": "FIRST-PERSON: The narrator is ",
+  "backgrounds": [
+   "snaptik_7712896852303056135_hd.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-BrianNeural",
+  "ambience": "wind",
+  "look": {
+   "grade": "colorchannelmixer=rr=0.95:gg=0.98:bb=1.08",
+   "noise": null,
+   "vignette": null,
+   "flip": true
+  },
+  "line_count": 11,
+  "opener_3w": "the tea is",
+  "end_line": "Ask yourself how much of your own life you gave up just to fit into theirs.",
+  "script_preview": "The tea is cold, the radiator clanks, and I do not recognize my hands. I sit on taped-up boxes in a foggy city I never wanted to call home. Six months ago, I sold my workshop so Clara could chase her dream here.",
+  "script_text": "the tea is cold the radiator clanks and i do not recognize my hands i sit on taped up boxes in a foggy city i never wanted to call home six months ago i sold my workshop so clara could chase her dream here every morning i swallow the bitter ache of becoming someone small and obedient clara sets her chipped ceramic mug down and picks at a loose sleeve thread i say we never laugh anymore she drops her eyes and whispers i hate this city too between us lies her notebook filled with secret bus schedules and crossed out return fares we were both choking in silence terrified to ruin the sacrifice we thought the other wanted loving someone should never mean shrinking until you vanish ask yourself how much of your own life you gave up just to fit into theirs",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "ib--EiJFlKM"
  }
 ]
