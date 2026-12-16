@@ -189,5 +189,37 @@
    "max_end_overlap": 0.0
   },
   "youtube_id": "ib--EiJFlKM"
+ },
+ {
+  "date": "2026-12-16",
+  "title": "The Ghost in the Yellow Sweater",
+  "genre": "a place that no longer feels like home",
+  "setting": "a party where you see them again",
+  "format": "a story told in present tense as it's relived",
+  "twist": "the narrator pushed them away, and only now sees it",
+  "perspective": "THIRD-PERSON: The narrator is ",
+  "backgrounds": [
+   "snaptik_7718360772560112904_hd.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-ChristopherNeural",
+  "ambience": "room",
+  "look": {
+   "grade": "curves=preset=vintage",
+   "noise": null,
+   "vignette": null,
+   "flip": true
+  },
+  "line_count": 12,
+  "opener_3w": "when did they",
+  "end_line": "The house is loud, but the silence outside feels like a soft blanket.",
+  "script_preview": "When did they stop saying goodnight? Leo stands by cold pizza boxes in a room that no longer feels like his. He traces a cigarette burn on the windowsill while the bass shakes the floor.",
+  "script_text": "when did they stop saying goodnight leo stands by cold pizza boxes in a room that no longer feels like his he traces a cigarette burn on the windowsill while the bass shakes the floor maya walks in wearing a yellow sweater he once helped her pick out she carries a dented metal flask and laughs with a tall stranger leo moves toward her but his feet feel heavy like wet cement he says i didn't think you'd come she looks past him and says i don't live here anymore leo he realizes he spent years building a wall to keep her out now he is the only one trapped inside because he stopped calling first people are like cities you forget the shortcuts once you move away the house is loud but the silence outside feels like a soft blanket",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "txoUyjpFnJo"
  }
 ]
