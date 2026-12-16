@@ -119,5 +119,43 @@
    "max_end_overlap": 0.0
   },
   "youtube_id": "kT3bHmiZvCE"
+ },
+ {
+  "date": "2026-12-16",
+  "title": "The Background Extra",
+  "genre": "the ordinary day you'll remember forever",
+  "setting": "the coffee shop where you first met",
+  "format": "a story told in past tense, calm and precise",
+  "twist": "the person the narrator was trying to impress never even noticed",
+  "perspective": "THIRD-PERSON: The narrator is ",
+  "backgrounds": [
+   "snaptik_7704015035512753409_hd.mp4",
+   "snaptik_7717212062677552391_hd.mp4"
+  ],
+  "clip_pairs": [
+   [
+    "snaptik_7704015035512753409_hd.mp4",
+    "snaptik_7717212062677552391_hd.mp4"
+   ]
+  ],
+  "voice": "en-US-AndrewNeural",
+  "ambience": "off",
+  "look": {
+   "grade": "eq=contrast=1.05:brightness=0.02:saturation=1.15:gamma=0.96",
+   "noise": "noise=alls=5:allf=t+u",
+   "vignette": null,
+   "flip": true
+  },
+  "line_count": 12,
+  "opener_3w": "he didn't know",
+  "end_line": "The truth was, he wasn't even a background extra in her story.",
+  "script_preview": "He didn't know it was the last time he'd see her. Elias sat at the corner table of The Copper Kettle where the radiator rattled. He wore a green velvet bowtie that felt too tight against his neck.",
+  "script_text": "he didn't know it was the last time he'd see her elias sat at the corner table of the copper kettle where the radiator rattled he wore a green velvet bowtie that felt too tight against his neck he pushed a first edition paperback toward her while his heart thumped the steam wand hissed like a warning while she checked her watch it's for the flight he said hoping she d see how much he cared she didn't open the book or look at the messy inscription inside she kept waving at the tall barista with the sleeve tattoos instead thanks elias she muttered sliding the gift away without a glance he realized his grand gesture was just extra weight in her luggage he spent months trying to be the main character of her life the truth was he wasn't even a background extra in her story",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "0URZbqGxahg"
  }
 ]
