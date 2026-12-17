@@ -12,9 +12,13 @@ on:
         description: "Test only: make the video but do NOT upload it"
         type: boolean
         default: true
+      disclose_synthetic:
+        description: "Add AI 'altered or synthetic content' label"
+        type: boolean
+        default: false
   schedule:
-    - cron: '0 2 * * *'   # 10:00 AM Philippines time
-    - cron: '0 9 * * *'   # 5:00 PM Philippines time
+    - cron: '17 2 * * *'   # 10:17 AM Philippines time (off-hour to reduce delay)
+    - cron: '17 9 * * *'   # 5:17 PM Philippines time
 
 permissions:
   contents: write
@@ -77,7 +81,9 @@ jobs:
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           PAUSE_UPLOADS: ${{ vars.PAUSE_UPLOADS || 'false' }}
           MAX_UPLOADS_PER_DAY: ${{ vars.MAX_UPLOADS_PER_DAY || '3' }}
-          FB_API_VERSION: ${{ vars.FB_API_VERSION || 'v26.0' }}
+          FB_API_VERSION: ${{ vars.FB_API_VERSION || '26.0' }}
+          FB_ONLY: ${{ vars.FB_ONLY || 'false' }}
+          DISCLOSE_SYNTHETIC: ${{ (github.event_name == 'workflow_dispatch' && format('{0}', github.event.inputs.disclose_synthetic)) || vars.DISCLOSE_SYNTHETIC || 'false' }}
         run: python main.py
 
       - name: Keep test output
@@ -92,10 +98,13 @@ jobs:
           if-no-files-found: ignore
 
       - name: Save history
-        if: ${{ success() && github.event.inputs.dry_run != 'true' }}
+        if: ${{ always() && github.event.inputs.dry_run != 'true' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add state/history.json
+          git add state/history.json || true
           [ -f state/skips.json ] && git add state/skips.json || true
-          git diff --cached --quiet || (git commit -m "Update history" && git push)
+          git diff --cached --quiet && { echo "No history changes"; exit 0; }
+          git commit -m "Update history"
+          git pull --rebase || true
+          git push
