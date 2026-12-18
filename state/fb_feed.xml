@@ -1,15 +1,21 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <rss version="2.0">
   <channel>
     <title>Shorts Factory FB Feed</title>
     <link>https://github.com/zenaura131-hub/Shorts-factory</link>
-    <description>Latest video for Facebook Reels</description>
+    <description>Latest videos for Facebook</description>
     <item>
-      <title>Sample Story</title>
-      <link>https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/final.mp4</link>
-      <guid isPermaLink="false">sample-item-001</guid>
-      <pubDate>Thu, 18 Dec 2026 00:00:00 GMT</pubDate>
-      <description>Sample caption for testing the RSS trigger.</description>
+      <title>The Tagging Gun</title>
+      <link>https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261218_090438.mp4</link>
+      <guid isPermaLink="false">https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261218_090438.mp4</guid>
+      <pubDate>Fri, 18 Dec 2026 09:04:42 GMT</pubDate>
+      <description>The Tagging Gun
+
+On my second week at a thrift shop, I tried to help a customer and accidentally pinned us together.
+
+#firstjob #retailproblems #workstories
+
+This is a fictional story written with AI and narrated with a synthetic voice.</description>
     </item>
   </channel>
 </rss>

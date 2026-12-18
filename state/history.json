@@ -221,5 +221,39 @@
    "max_end_overlap": 0.0
   },
   "youtube_id": "txoUyjpFnJo"
+ },
+ {
+  "date": "2026-12-18",
+  "title": "The Tagging Gun",
+  "genre": "a first job",
+  "setting": null,
+  "format": "you tried to help and made it worse",
+  "twist": "petty and a bit funny",
+  "perspective": "telling what happened to you (",
+  "backgrounds": [
+   "snaptik_7498803321277369631_hd.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-AvaMultilingualNeural",
+  "ambience": "off",
+  "look": {
+   "grade": "eq=contrast=1.08:brightness=-0.01:saturation=0.90:gamma=1.05",
+   "noise": "noise=alls=5:allf=t+u",
+   "vignette": "vignette=PI/6",
+   "flip": true
+  },
+  "line_count": 15,
+  "opener_3w": "i pinned a",
+  "end_line": "We just stood there together, waiting for Rita to finish her sandwich.",
+  "script_preview": "I pinned a customer to my sleeve with a tagging gun. It was my first job, working retail at a thrift shop. Rita was on lunch, leaving me alone at the front counter.",
+  "script_text": "i pinned a customer to my sleeve with a tagging gun it was my first job working retail at a thrift shop rita was on lunch leaving me alone at the front counter a woman brought up a wool cardigan with a loose price tag she was still wearing it resting her wrist on the glass i tried to be helpful and tag it right on her arm the plastic barb shot through her sleeve through mine and jammed she goes did you just attach us i said please do not pull away i reached for the counter scissors but there were none rita locked them up so customers wouldn't swap tags and i'm just standing there joined at the wrist with a stranger she asked if the sweater was half off now i said no we just stood there together waiting for rita to finish her sandwich",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "9wrog-0zVjE",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261218_090438.mp4"
  }
 ]
