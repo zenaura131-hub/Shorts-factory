@@ -44,8 +44,6 @@ FB_PAGE_ACCESS_TOKEN = os.getenv("FB_PAGE_ACCESS_TOKEN", "")
 FB_API_VERSION = os.getenv("FB_API_VERSION", "v26.0")
 FB_ONLY = env_bool("FB_ONLY", False)
 
-# Zapier route: video goes to a GitHub Release, a new item goes into
-# state/fb_feed.xml, and Zapier's RSS trigger posts it to the Facebook Page.
 FB_RSS_ENABLED = env_bool("FB_RSS_ENABLED", False)
 GH_TOKEN = os.getenv("GH_TOKEN", "")
 REPO = os.getenv("GITHUB_REPOSITORY", "")
@@ -65,8 +63,6 @@ DISCLOSE_SYNTHETIC = env_bool("DISCLOSE_SYNTHETIC", False)
 PAUSE_UPLOADS = env_bool("PAUSE_UPLOADS", False)
 MAX_UPLOADS_PER_DAY = env_int("MAX_UPLOADS_PER_DAY", 3)
 
-# Slightly faster speech + slightly higher pitch.
-# NOTE: GitHub repo variables VOICE_RATE / VOICE_PITCH override these defaults.
 VOICE_RATE = env_int("VOICE_RATE", 20)
 VOICE_PITCH = env_int("VOICE_PITCH", 10)
 SCENE_THRESHOLD = env_float("SCENE_THRESHOLD", 0.4)
@@ -241,9 +237,6 @@ BAD_OPENERS = re.compile(
     r"^(hey|hi|hello|welcome|so|okay|ok|alright|have you ever|let me tell you|this is a story)\b",
     re.I)
 
-# Removed the two yellow/sepia background grades:
-#   "curves=preset=vintage"
-#   "colorchannelmixer=rr=1.05:gg=0.98:bb=0.95"
 GRADES = [
     None,
     "eq=contrast=1.05:brightness=0.02:saturation=1.15:gamma=0.96",
@@ -342,7 +335,6 @@ def pick_format(history):
 
 # ------------------------------------------------------------------ 1. script
 def build_prompt(recent_titles, history):
-    # Placeholder — replaced by story_engine on install
     return "", {}
 
 def extract_json(text):
@@ -828,7 +820,6 @@ Style: Default,Anton,112,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-# Caption active-word highlight — UNCHANGED (kept yellow, cyan, pink rotation).
 SPEAKER_COLORS = ["&H00FFFF&", "&HFFFF00&", "&HB469FF&"]
 
 def ass_time(sec):
@@ -1266,22 +1257,21 @@ def upload_to_facebook(video_path, caption):
 
 # ------------------------------------------------------------------ 6. Facebook via Zapier RSS
 def prune_release_assets(env):
-    """Keep only the newest FB_ASSET_KEEP story files on the release (best effort)."""
     try:
         out = subprocess.run(
             ["gh", "release", "view", FB_RELEASE_TAG, "--repo", REPO, "--json", "assets"],
-            capture_output=True, text=True, env=env, check=True).stdout
+            capture_output=True, text=True, env=env, check=True, timeout=120).stdout
         names = sorted(a["name"] for a in json.loads(out).get("assets", [])
                        if a.get("name", "").startswith("story_"))
         for name in names[:-FB_ASSET_KEEP] if FB_ASSET_KEEP > 0 else []:
             subprocess.run(["gh", "release", "delete-asset", FB_RELEASE_TAG, name,
-                            "--repo", REPO, "--yes"], capture_output=True, text=True, env=env)
+                            "--repo", REPO, "--yes"], capture_output=True, text=True,
+                           env=env, timeout=60)
             log(f"  removed old release file: {name}")
     except Exception as e:
         log(f"  could not prune release files: {str(e)[:150]}")
 
 def upload_release_asset(video_path):
-    """Upload the full-quality video to a GitHub Release and return its public URL."""
     if not GH_TOKEN or not REPO:
         raise RuntimeError("GH_TOKEN or GITHUB_REPOSITORY missing")
     WORK.mkdir(exist_ok=True)
@@ -1290,14 +1280,14 @@ def upload_release_asset(video_path):
     shutil.copyfile(video_path, dst)
     env = dict(os.environ, GH_TOKEN=GH_TOKEN)
     view = subprocess.run(["gh", "release", "view", FB_RELEASE_TAG, "--repo", REPO],
-                          capture_output=True, text=True, env=env)
+                          capture_output=True, text=True, env=env, timeout=120)
     if view.returncode != 0:
         subprocess.run(["gh", "release", "create", FB_RELEASE_TAG, "--repo", REPO,
                         "--title", "Facebook uploads",
                         "--notes", "Videos queued for Facebook through Zapier. Old files are removed automatically."],
-                       check=True, env=env)
+                       check=True, env=env, timeout=120)
     subprocess.run(["gh", "release", "upload", FB_RELEASE_TAG, str(dst),
-                    "--repo", REPO, "--clobber"], check=True, env=env)
+                    "--repo", REPO, "--clobber"], check=True, env=env, timeout=180)
     prune_release_assets(env)
     url = f"https://github.com/{REPO}/releases/download/{FB_RELEASE_TAG}/{name}"
     log(f"Release file URL: {url} ({dst.stat().st_size / 1e6:.1f} MB, full quality)")
@@ -1306,7 +1296,6 @@ def upload_release_asset(video_path):
 FEED_FIELDS = ("title", "link", "guid", "pubDate", "description")
 
 def update_rss_feed(video_url, caption, title):
-    """Add the new video as the newest item in state/fb_feed.xml (Zapier polls this)."""
     FEED_PATH.parent.mkdir(parents=True, exist_ok=True)
     items = []
     try:
@@ -1343,7 +1332,6 @@ def update_rss_feed(video_url, caption, title):
     log(f"RSS feed updated: {len(items)} item(s) in {FEED_PATH}")
 
 def publish_facebook(final, script, meta, total):
-    """Send the video to Facebook. Returns (kind, reference) or None."""
     if not (FB_RSS_ENABLED or (FB_PAGE_ACCESS_TOKEN and FB_PAGE_ID)):
         log("Facebook is not configured. Skipping Facebook.")
         return None
@@ -1471,7 +1459,6 @@ def main():
     except Exception as e:
         log(f"Facebook publishing failed (YouTube unaffected): {e}")
 
-# Install story_engine (replaces build_prompt, extends emotions, wraps log/audio/validate)
 import story_engine; story_engine.install(sys.modules[__name__])
 
 if __name__ == "__main__":
