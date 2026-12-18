@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Shorts Factory FB Feed</title>
+    <link>https://github.com/zenaura131-hub/Shorts-factory</link>
+    <description>Latest video for Facebook Reels</description>
+    <item>
+      <title>Sample Story</title>
+      <link>https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/final.mp4</link>
+      <guid isPermaLink="false">sample-item-001</guid>
+      <pubDate>Thu, 18 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Sample caption for testing the RSS trigger.</description>
+    </item>
+  </channel>
+</rss>
