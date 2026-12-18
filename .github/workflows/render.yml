@@ -17,7 +17,7 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: '17 2 * * *'   # 10:17 AM Philippines time (off-hour to reduce delay)
+    - cron: '17 2 * * *'   # 10:17 AM Philippines time
     - cron: '17 9 * * *'   # 5:17 PM Philippines time
 
 permissions:
@@ -74,15 +74,17 @@ jobs:
           FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           GROQ_MODEL: ${{ vars.GROQ_MODEL }}
-          VOICE_RATE: ${{ vars.VOICE_RATE || '25' }}
-          VOICE_PITCH: ${{ vars.VOICE_PITCH || '9' }}
-          HOOK_SFX: ${{ vars.HOOK_SFX || 'true' }}
+          VOICE_RATE: ${{ vars.VOICE_RATE || '20' }}
+          VOICE_PITCH: ${{ vars.VOICE_PITCH || '10' }}
+          HOOK_SFX: ${{ vars.HOOK_SFX || 'false' }}
           PRIVACY: ${{ github.event.inputs.privacy || 'public' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           PAUSE_UPLOADS: ${{ vars.PAUSE_UPLOADS || 'false' }}
           MAX_UPLOADS_PER_DAY: ${{ vars.MAX_UPLOADS_PER_DAY || '3' }}
-          FB_API_VERSION: ${{ vars.FB_API_VERSION || '26.0' }}
+          FB_API_VERSION: ${{ vars.FB_API_VERSION || 'v26.0' }}
           FB_ONLY: ${{ vars.FB_ONLY || 'false' }}
+          FB_RSS_ENABLED: ${{ vars.FB_RSS_ENABLED || 'true' }}
+          GH_TOKEN: ${{ github.token }}
           DISCLOSE_SYNTHETIC: ${{ (github.event_name == 'workflow_dispatch' && format('{0}', github.event.inputs.disclose_synthetic)) || vars.DISCLOSE_SYNTHETIC || 'false' }}
         run: python main.py
 
@@ -104,7 +106,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add state/history.json || true
           [ -f state/skips.json ] && git add state/skips.json || true
+          [ -f state/fb_feed.xml ] && git add state/fb_feed.xml || true
           git diff --cached --quiet && { echo "No history changes"; exit 0; }
-          git commit -m "Update history"
+          git commit -m "Update history and FB feed"
           git pull --rebase || true
           git push
