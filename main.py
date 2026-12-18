@@ -1,19 +1,20 @@
-"""Daily media task v9 — story_engine install + safe bug fixes."""
+"""Daily media task v10 — story_engine install + Zapier RSS Facebook route."""
 
 import asyncio
 import json
 import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import time
 import wave
+import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 
 import requests
-
 
 # ------------------------------------------------------------------ settings
 def env_int(name, default):
@@ -33,7 +34,6 @@ def env_bool(name, default):
     raw = (os.getenv(name) or "").strip().lower()
     return default if raw == "" else raw in ("1", "true", "yes", "on")
 
-
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 YT_CLIENT_ID = os.getenv("YOUTUBE_CLIENT_ID", "")
@@ -43,6 +43,16 @@ FB_PAGE_ID = os.getenv("FB_PAGE_ID", "")
 FB_PAGE_ACCESS_TOKEN = os.getenv("FB_PAGE_ACCESS_TOKEN", "")
 FB_API_VERSION = os.getenv("FB_API_VERSION", "v26.0")
 FB_ONLY = env_bool("FB_ONLY", False)
+
+# Zapier route: video goes to a GitHub Release, a new item goes into
+# state/fb_feed.xml, and Zapier's RSS trigger posts it to the Facebook Page.
+FB_RSS_ENABLED = env_bool("FB_RSS_ENABLED", False)
+GH_TOKEN = os.getenv("GH_TOKEN", "")
+REPO = os.getenv("GITHUB_REPOSITORY", "")
+FB_RELEASE_TAG = os.getenv("FB_RELEASE_TAG", "fb-latest")
+FB_FEED_KEEP = env_int("FB_FEED_KEEP", 5)
+FB_ASSET_KEEP = env_int("FB_ASSET_KEEP", 6)
+FEED_PATH = Path("state/fb_feed.xml")
 
 GEMINI_MODELS = [os.getenv("GEMINI_MODEL")] if os.getenv("GEMINI_MODEL") else [
     "gemini-flash-latest"]
@@ -55,8 +65,10 @@ DISCLOSE_SYNTHETIC = env_bool("DISCLOSE_SYNTHETIC", False)
 PAUSE_UPLOADS = env_bool("PAUSE_UPLOADS", False)
 MAX_UPLOADS_PER_DAY = env_int("MAX_UPLOADS_PER_DAY", 3)
 
-VOICE_RATE = env_int("VOICE_RATE", 25)
-VOICE_PITCH = env_int("VOICE_PITCH", 12)
+# Slightly faster speech + slightly higher pitch.
+# NOTE: GitHub repo variables VOICE_RATE / VOICE_PITCH override these defaults.
+VOICE_RATE = env_int("VOICE_RATE", 20)
+VOICE_PITCH = env_int("VOICE_PITCH", 10)
 SCENE_THRESHOLD = env_float("SCENE_THRESHOLD", 0.4)
 HOOK_SFX = env_bool("HOOK_SFX", True)
 HOOK_BOOST = env_float("HOOK_BOOST", 1.25)
@@ -82,10 +94,8 @@ MAX_PITCH_STEP = 4
 SILENCE_LEVEL = 250
 GAP_WARN, GAP_FAIL = 0.6, 1.2
 
-
 def log(msg):
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
-
 
 # ------------------------------------------------------------------ story DNA
 PERSPECTIVES = [
@@ -117,6 +127,7 @@ GENRES = [
     "a conversation with your younger self", "the last night before everything was different",
     "a family dinner where something shifted", "the day you moved out of your childhood home",
 ]
+
 SETTINGS = [
     "a rainy city sidewalk", "an empty apartment after they moved out",
     "the coffee shop where you first met", "a shared bedroom that no longer smells like them",
@@ -137,6 +148,7 @@ SETTINGS = [
     "a corner store on a Tuesday night", "a friend's kitchen at 2am",
     "a parking lot outside a closing store", "a long car ride in silence",
 ]
+
 HOOK_STYLES = [
     "A confession: \"I loved someone for <specific time> and they never knew.\"",
     "A witness account: \"I watched her fall in love. I watched her break.\"",
@@ -155,6 +167,7 @@ HOOK_STYLES = [
     "An ordinary detail: \"He kept the receipt from their first date.\"",
     "A question: \"When did they stop saying goodnight?\"",
 ]
+
 TWISTS = [
     "the narrator was the one who ended it, and only now realizes they regret it",
     "the person they loved reached out on the exact day the narrator stopped waiting",
@@ -173,6 +186,7 @@ TWISTS = [
     "the narrator was grieving a version of themselves, not the other person",
     "the other person was going through the same thing, silently, at the same time",
 ]
+
 ENDINGS = [
     "a last line that quietly accepts what happened",
     "a last line that turns the pain into something almost peaceful",
@@ -183,6 +197,7 @@ ENDINGS = [
     "a last line that admits the truth they'd been avoiding",
     "a last line that reframes the whole story with one word",
 ]
+
 FORMAT_ROTATION = [
     "a story told in past tense, calm and precise",
     "a story told in present tense as it's relived",
@@ -191,8 +206,10 @@ FORMAT_ROTATION = [
     "a story told backwards, from the end to the beginning",
     "a diary entry being read aloud",
 ]
+
 EMOTIONS = ["neutral", "nervous", "sad", "whisper", "shout", "happy",
             "tender", "broken", "reflective", "angry", "nostalgic", "hopeful"]
+
 OK_LABELS = {"rule", "rules", "note", "warning", "sign", "update", "reminder", "remember", "important",
              "caution", "tip", "fact", "day", "night", "step", "number", "last", "first", "second", "third"}
 
@@ -219,22 +236,23 @@ CLICHES = re.compile(
     r"time heals all wounds|head over heels|walking on air|heart skipped a beat|"
     r"heart pounded|sent chills down|shivers down my spine|blood ran cold|"
     r"to this day|i never believed)", re.I)
+
 BAD_OPENERS = re.compile(
     r"^(hey|hi|hello|welcome|so|okay|ok|alright|have you ever|let me tell you|this is a story)\b",
     re.I)
 
+# Removed the two yellow/sepia background grades:
+#   "curves=preset=vintage"
+#   "colorchannelmixer=rr=1.05:gg=0.98:bb=0.95"
 GRADES = [
     None,
     "eq=contrast=1.05:brightness=0.02:saturation=1.15:gamma=0.96",
     "eq=contrast=1.08:brightness=-0.01:saturation=0.90:gamma=1.05",
     "curves=preset=medium_contrast",
-    "curves=preset=vintage",
     "curves=preset=lighter",
-    "colorchannelmixer=rr=1.05:gg=0.98:bb=0.95",
     "colorchannelmixer=rr=0.95:gg=0.98:bb=1.08",
 ]
 AMBIENCE_POOL = ["off", "off", "room", "rain", "wind"]
-
 
 # ------------------------------------------------------------------ history
 def load_history():
@@ -257,7 +275,6 @@ def log_skip(reason):
     skips.append({"date": time.strftime("%Y-%m-%d %H:%M:%S"), "reason": reason})
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(skips[-100:], indent=1))
-
 
 def normalize_script_text(script):
     text = " ".join(l["text"] for l in script["script"]).lower()
@@ -304,7 +321,6 @@ def channel_distinctiveness(script, history):
         "max_end_overlap": round(max_end, 3),
     }
 
-
 def words_of(text):
     return set(re.findall(r"[a-z']+", text.lower()))
 
@@ -324,7 +340,6 @@ def pick_format(history):
     n = len(history)
     return FORMAT_ROTATION[(n // 7) % len(FORMAT_ROTATION)]
 
-
 # ------------------------------------------------------------------ 1. script
 def build_prompt(recent_titles, history):
     # Placeholder — replaced by story_engine on install
@@ -341,14 +356,12 @@ def extract_json(text):
             raise ValueError("no JSON found in model output")
         return json.loads(m.group(0))
 
-
 def clean_text(t):
     t = re.sub(r"\[[^\]]{0,40}\]", " ", str(t))
     t = re.sub(r"[\U00010000-\U0010ffff]", "", t)
     t = re.sub(r"[*_#`~<>{}\\|\[\]]", "", t)
     t = re.sub(r"\s+", " ", t).strip()
     return re.sub(r"\s+([.,!?;:])", r"\1", t)
-
 
 def enforce_pitch(lines):
     new_lines = []
@@ -366,7 +379,6 @@ def enforce_pitch(lines):
         else:
             new_lines.append(l)
     return new_lines
-
 
 def polish_delivery(lines):
     n = len(lines)
@@ -405,7 +417,6 @@ def polish_delivery(lines):
         return m.group(0) if caps <= 5 else m.group(0).lower()
     for l in lines:
         l["text"] = re.sub(r"\b[A-Z]{2,}\b", soften, l["text"])
-
 
 def validate_script(d, recent_titles):
     title = clean_text(d.get("title", ""))
@@ -466,7 +477,6 @@ def validate_script(d, recent_titles):
         "script": lines,
     }
 
-
 def log_warnings(script):
     n_words = sum(len(l["text"].split()) for l in script["script"])
     n_lines = len(script["script"])
@@ -476,7 +486,6 @@ def log_warnings(script):
         log(f"  warn: word count {n_words} (long)")
     if n_words < 110:
         log(f"  warn: word count {n_words} (short)")
-
 
 def call_gemini(prompt, model):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -493,7 +502,6 @@ def call_gemini(prompt, model):
         raise RuntimeError(f"Gemini no content: {str(candidates[0])[:200]}")
     return "".join(p.get("text", "") for p in parts if not p.get("thought"))
 
-
 def call_groq(prompt, model):
     url = "https://api.groq.com/openai/v1/chat/completions"
     headers = {"Authorization": f"Bearer {GROQ_API_KEY}"}
@@ -507,10 +515,8 @@ def call_groq(prompt, model):
     r.raise_for_status()
     return r.json()["choices"][0]["message"]["content"]
 
-
 def call_llm(provider, model, prompt):
     return call_gemini(prompt, model) if provider == "gemini" else call_groq(prompt, model)
-
 
 def get_script(history):
     recent = [h.get("title", "") for h in history][-40:]
@@ -549,7 +555,6 @@ def get_script(history):
             time.sleep(min(2 ** i, 20) + random.random())
     raise RuntimeError(f"Could not get a valid story: {last}")
 
-
 # ------------------------------------------------------------------ 2. audio
 def run(cmd):
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -557,17 +562,14 @@ def run(cmd):
         raise RuntimeError(f"command failed: {' '.join(cmd[:3])} ...\n{r.stderr[-1500:]}")
     return r.stdout
 
-
 def mp3_to_wav(src, dst):
     run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(src),
          "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(dst)])
-
 
 def preset(emotion):
     r, p, v = EMOTION_OFFSETS.get(emotion, EMOTION_OFFSETS["neutral"])
     return (max(-50, min(60, VOICE_RATE + r)), max(-30, min(40, VOICE_PITCH + p)),
             max(-60, min(60, v)))
-
 
 def smooth(params, prev):
     if prev is None:
@@ -576,7 +578,6 @@ def smooth(params, prev):
     r = max(prev[0] - MAX_RATE_STEP, min(prev[0] + MAX_RATE_STEP, r))
     p = max(prev[1] - MAX_PITCH_STEP, min(prev[1] + MAX_PITCH_STEP, p))
     return (r, p, v)
-
 
 async def tts_line(text, voice, params, out_mp3):
     import edge_tts
@@ -607,7 +608,6 @@ async def tts_line(text, voice, params, out_mp3):
             await asyncio.sleep(2 ** attempt + random.random())
     raise RuntimeError(f"Edge TTS failed: {last}")
 
-
 async def pick_voice(gender, history):
     last_voice = history[-1].get("voice") if history else None
     pool = list(MALE_VOICES if gender == "male" else FEMALE_VOICES)
@@ -620,12 +620,10 @@ async def pick_voice(gender, history):
         log(f"  could not check voice list ({str(e)[:100]})")
     return random.choice(pool)
 
-
 def even_words(text, dur):
     ws = [w for w in text.split() if re.search(r"\w", w)]
     step = dur / max(len(ws), 1)
     return [(w, i * step, step * 0.9) for i, w in enumerate(ws)]
-
 
 def plan_groups(lines):
     if GROUP_MODE == "line":
@@ -654,7 +652,6 @@ def plan_groups(lines):
         groups.append(cur)
     return groups
 
-
 def trim_silence(data, rate):
     from array import array
     a = array("h")
@@ -678,16 +675,13 @@ def trim_silence(data, rate):
         b.byteswap()
     return b.tobytes(), start / rate
 
-
 def is_emphasis(word):
     letters = re.sub(r"[^A-Za-z]", "", word)
     return len(letters) >= 2 and letters.isupper() and letters != "I"
 
-
 def tts_safe(text):
     return re.sub(r"[A-Za-z][A-Za-z']*",
                   lambda m: m.group(0).lower() if is_emphasis(m.group(0)) else m.group(0), text)
-
 
 def quiet_cut(pcm, rate, lo, hi):
     from array import array
@@ -707,7 +701,6 @@ def quiet_cut(pcm, rate, lo, hi):
         if best_e is None or e < best_e:
             best_e, best = e, st + win // 2
     return best
-
 
 async def voice_group(idxs, lines, voice, params, tag):
     glines = [lines[i] for i in idxs]
@@ -765,7 +758,6 @@ async def voice_group(idxs, lines, voice, params, tag):
                                for k in range(k0, k1)]})
     return segs, rate
 
-
 async def build_audio(script, history):
     WORK.mkdir(exist_ok=True)
     voice = await pick_voice(script["narrator_gender"], history)
@@ -821,7 +813,6 @@ async def build_audio(script, history):
         raise RuntimeError(f"dead air {worst:.2f}s (limit {GAP_FAIL}s)")
     return all_words, cursor
 
-
 # ------------------------------------------------------------------ 3. captions
 ASS_HEADER = """[Script Info]
 ScriptType: v4.00+
@@ -837,13 +828,12 @@ Style: Default,Anton,112,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,0,0,0,0,100
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
+# Caption active-word highlight — UNCHANGED (kept yellow, cyan, pink rotation).
 SPEAKER_COLORS = ["&H00FFFF&", "&HFFFF00&", "&HB469FF&"]
-
 
 def ass_time(sec):
     cs = max(0, int(round(sec * 100)))
     return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
-
 
 def make_chunks(words, max_words=3, max_chars=18, max_gap=0.30):
     chunks, cur = [], []
@@ -859,7 +849,6 @@ def make_chunks(words, max_words=3, max_chars=18, max_gap=0.30):
     if cur:
         chunks.append(cur)
     return chunks
-
 
 def write_ass(words, path):
     chunks = make_chunks(words)
@@ -887,10 +876,8 @@ def write_ass(words, path):
             lines.append(f"Dialogue: 0,{ass_time(start)},{ass_time(end)},Default,,0,0,0,,{pop}{' '.join(parts)}\n")
     Path(path).write_text("".join(lines), encoding="utf-8")
 
-
 # ------------------------------------------------------------------ 4. backgrounds + render
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
-
 
 def local_backgrounds():
     found = []
@@ -899,7 +886,6 @@ def local_backgrounds():
             found += [p for p in d.iterdir()
                       if p.suffix.lower() in VIDEO_EXTS and p.stat().st_size > 100_000]
     return sorted(found)
-
 
 def probe_duration(path):
     try:
@@ -911,7 +897,6 @@ def probe_duration(path):
     except Exception:
         return None
 
-
 def fetch_backgrounds():
     sources = []
     for p in local_backgrounds():
@@ -922,7 +907,6 @@ def fetch_backgrounds():
         log(f"Found {len(sources)} background video(s)")
         return sources
     raise RuntimeError("No background video found in media/ or backgrounds/")
-
 
 _scene_cache = {}
 
@@ -943,14 +927,12 @@ def scene_boundaries(src):
     _scene_cache[key] = times
     return times
 
-
 def snap_start(src, needed):
     room = src["duration"] - needed - 0.2
     if room <= 0.5:
         return 0.0
     starts = [0.0] + [t for t in scene_boundaries(src) if t <= room]
     return random.choice(starts) if len(starts) > 1 else random.uniform(0, room)
-
 
 def plan_whole(sources, total, recent, recent_pairs):
     plan, covered, prev = [], 0.0, None
@@ -977,7 +959,6 @@ def plan_whole(sources, total, recent, recent_pairs):
         prev = src["id"]
     return plan
 
-
 def make_boom(path):
     run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
          "-f", "lavfi", "-i", "sine=frequency=110:duration=0.8:sample_rate=48000",
@@ -989,7 +970,6 @@ def make_boom(path):
          "[lo][hi]amix=inputs=2:duration=longest:normalize=0,"
          "aformat=sample_rates=48000:channel_layouts=mono",
          str(path)])
-
 
 def make_ambience(kind, duration, out_path):
     try:
@@ -1015,7 +995,6 @@ def make_ambience(kind, duration, out_path):
         log(f"  ambience {kind} failed: {str(e)[:100]}")
         return False
 
-
 def pick_look(history, script):
     used_grades = [h.get("look", {}).get("grade") for h in history[-6:]]
     grade_pool = [g for g in GRADES if g not in used_grades] or GRADES
@@ -1029,7 +1008,6 @@ def pick_look(history, script):
         "ambience": random.choice(amb_pool),
     }
     return look
-
 
 def render(sources, duration, hook_end, recent, recent_pairs, look):
     plan = plan_whole(sources, duration, recent, recent_pairs)
@@ -1121,7 +1099,6 @@ def render(sources, duration, hook_end, recent, recent_pairs, look):
     run(cmd)
     return out, plan
 
-
 def qa_check(path, expected):
     out = run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height",
                "-show_entries", "format=duration,size", "-of", "json", str(path)])
@@ -1143,7 +1120,6 @@ def qa_check(path, expected):
     if problems:
         raise RuntimeError("QA failed: " + "; ".join(problems))
     log(f"QA ok: {dur:.1f}s, {int(info['format']['size']) / 1e6:.1f} MB")
-
 
 # ------------------------------------------------------------------ 5. metadata + upload
 def build_metadata(script, sources=None):
@@ -1178,7 +1154,6 @@ def build_metadata(script, sources=None):
             total += len(t) + 1
     return {"title": script["title"], "description": description[:4800], "tags": tags}
 
-
 def build_fb_caption(script):
     caption = (
         f"{script['title']}\n\n"
@@ -1187,7 +1162,6 @@ def build_fb_caption(script):
         "This is a fictional story written with AI and narrated with a synthetic voice."
     )
     return caption[:2000]
-
 
 def get_youtube():
     from google.auth.transport.requests import Request
@@ -1199,7 +1173,6 @@ def get_youtube():
         scopes=["https://www.googleapis.com/auth/youtube.upload"])
     creds.refresh(Request())
     return build("youtube", "v3", credentials=creds, cache_discovery=False)
-
 
 def upload(youtube, path, meta):
     from googleapiclient.errors import HttpError
@@ -1235,7 +1208,6 @@ def upload(youtube, path, meta):
                 continue
             raise
     raise RuntimeError(f"Upload failed: {last_error}")
-
 
 def upload_to_facebook(video_path, caption):
     if not FB_PAGE_ACCESS_TOKEN or not FB_PAGE_ID:
@@ -1292,6 +1264,99 @@ def upload_to_facebook(video_path, caption):
     log("FB publish status not confirmed after polling")
     return video_id
 
+# ------------------------------------------------------------------ 6. Facebook via Zapier RSS
+def prune_release_assets(env):
+    """Keep only the newest FB_ASSET_KEEP story files on the release (best effort)."""
+    try:
+        out = subprocess.run(
+            ["gh", "release", "view", FB_RELEASE_TAG, "--repo", REPO, "--json", "assets"],
+            capture_output=True, text=True, env=env, check=True).stdout
+        names = sorted(a["name"] for a in json.loads(out).get("assets", [])
+                       if a.get("name", "").startswith("story_"))
+        for name in names[:-FB_ASSET_KEEP] if FB_ASSET_KEEP > 0 else []:
+            subprocess.run(["gh", "release", "delete-asset", FB_RELEASE_TAG, name,
+                            "--repo", REPO, "--yes"], capture_output=True, text=True, env=env)
+            log(f"  removed old release file: {name}")
+    except Exception as e:
+        log(f"  could not prune release files: {str(e)[:150]}")
+
+def upload_release_asset(video_path):
+    """Upload the full-quality video to a GitHub Release and return its public URL."""
+    if not GH_TOKEN or not REPO:
+        raise RuntimeError("GH_TOKEN or GITHUB_REPOSITORY missing")
+    WORK.mkdir(exist_ok=True)
+    name = f"story_{time.strftime('%Y%m%d_%H%M%S')}.mp4"
+    dst = WORK / name
+    shutil.copyfile(video_path, dst)
+    env = dict(os.environ, GH_TOKEN=GH_TOKEN)
+    view = subprocess.run(["gh", "release", "view", FB_RELEASE_TAG, "--repo", REPO],
+                          capture_output=True, text=True, env=env)
+    if view.returncode != 0:
+        subprocess.run(["gh", "release", "create", FB_RELEASE_TAG, "--repo", REPO,
+                        "--title", "Facebook uploads",
+                        "--notes", "Videos queued for Facebook through Zapier. Old files are removed automatically."],
+                       check=True, env=env)
+    subprocess.run(["gh", "release", "upload", FB_RELEASE_TAG, str(dst),
+                    "--repo", REPO, "--clobber"], check=True, env=env)
+    prune_release_assets(env)
+    url = f"https://github.com/{REPO}/releases/download/{FB_RELEASE_TAG}/{name}"
+    log(f"Release file URL: {url} ({dst.stat().st_size / 1e6:.1f} MB, full quality)")
+    return url
+
+FEED_FIELDS = ("title", "link", "guid", "pubDate", "description")
+
+def update_rss_feed(video_url, caption, title):
+    """Add the new video as the newest item in state/fb_feed.xml (Zapier polls this)."""
+    FEED_PATH.parent.mkdir(parents=True, exist_ok=True)
+    items = []
+    try:
+        for it in ET.parse(FEED_PATH).getroot().iter("item"):
+            d = {k: (it.findtext(k) or "") for k in FEED_FIELDS}
+            if d["guid"] and not d["guid"].startswith("sample-"):
+                items.append(d)
+    except Exception:
+        pass
+    items.insert(0, {
+        "title": (title or "New story")[:120],
+        "link": video_url,
+        "guid": video_url,
+        "pubDate": time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime()),
+        "description": caption or "",
+    })
+    items = items[:max(1, FB_FEED_KEEP)]
+
+    rss = ET.Element("rss", version="2.0")
+    channel = ET.SubElement(rss, "channel")
+    for tag, text in (("title", "Shorts Factory FB Feed"),
+                      ("link", f"https://github.com/{REPO}" if REPO else "https://github.com"),
+                      ("description", "Latest videos for Facebook")):
+        ET.SubElement(channel, tag).text = text
+    for d in items:
+        item = ET.SubElement(channel, "item")
+        for k in FEED_FIELDS:
+            e = ET.SubElement(item, k)
+            e.text = d[k]
+            if k == "guid":
+                e.set("isPermaLink", "false")
+    ET.indent(rss)
+    ET.ElementTree(rss).write(FEED_PATH, encoding="utf-8", xml_declaration=True)
+    log(f"RSS feed updated: {len(items)} item(s) in {FEED_PATH}")
+
+def publish_facebook(final, script, meta, total):
+    """Send the video to Facebook. Returns (kind, reference) or None."""
+    if not (FB_RSS_ENABLED or (FB_PAGE_ACCESS_TOKEN and FB_PAGE_ID)):
+        log("Facebook is not configured. Skipping Facebook.")
+        return None
+    if total > FB_MAX_SECONDS:
+        log(f"Duration {total:.1f}s > Facebook limit {FB_MAX_SECONDS}s. Skipping FB.")
+        return None
+    caption = build_fb_caption(script)
+    if FB_RSS_ENABLED:
+        url = upload_release_asset(final)
+        update_rss_feed(url, caption, meta["title"])
+        return ("rss", url)
+    fb_id = upload_to_facebook(final, caption)
+    return ("direct", fb_id) if fb_id else None
 
 # ------------------------------------------------------------------ main
 def check_settings(dry_run):
@@ -1311,14 +1376,17 @@ def check_settings(dry_run):
     if missing:
         raise RuntimeError("Missing settings: " + "; ".join(missing))
 
-
 def main():
     dry_run = DRY_RUN or PAUSE_UPLOADS
     if PAUSE_UPLOADS and not DRY_RUN:
         log("PAUSE_UPLOADS is set. Running in DRY_RUN mode.")
     check_settings(dry_run)
     WORK.mkdir(exist_ok=True)
-    log(f"DISCLOSE_SYNTHETIC={DISCLOSE_SYNTHETIC}")
+    fb_route = ("zapier-rss" if FB_RSS_ENABLED else
+                "direct-api" if (FB_PAGE_ACCESS_TOKEN and FB_PAGE_ID) else "off")
+    log(f"DISCLOSE_SYNTHETIC={DISCLOSE_SYNTHETIC} | Facebook route: {fb_route}")
+    if FB_RSS_ENABLED and not (GH_TOKEN and REPO):
+        log("WARNING: FB_RSS_ENABLED is on but GH_TOKEN / GITHUB_REPOSITORY is missing.")
 
     history = load_history()
     today = time.strftime("%Y-%m-%d")
@@ -1358,9 +1426,9 @@ def main():
         return
 
     if FB_ONLY:
-        log("FB_ONLY mode: uploading to Facebook only")
-        fb_id = upload_to_facebook(final, build_fb_caption(script))
-        log(f"Facebook test result: {fb_id}")
+        log("FB_ONLY mode: sending to Facebook only")
+        result = publish_facebook(final, script, meta, total)
+        log(f"Facebook test result: {result}")
         return
 
     video_id = upload(get_youtube(), final, meta)
@@ -1393,23 +1461,18 @@ def main():
     history.append(entry)
     save_history(history)
 
-    if FB_PAGE_ACCESS_TOKEN and FB_PAGE_ID:
-        if total > FB_MAX_SECONDS:
-            log(f"Duration {total:.1f}s > Facebook limit {FB_MAX_SECONDS}s. Skipping FB.")
-        else:
-            try:
-                fb_id = upload_to_facebook(final, build_fb_caption(script))
-                if fb_id:
-                    log(f"Facebook Reels: {fb_id}")
-                    history[-1]["facebook_id"] = fb_id
-                    save_history(history)
-            except Exception as e:
-                log(f"Facebook upload failed: {e}")
-
+    try:
+        result = publish_facebook(final, script, meta, total)
+        if result:
+            kind, ref = result
+            history[-1]["facebook_id" if kind == "direct" else "facebook_feed_url"] = ref
+            save_history(history)
+            log(f"Facebook ({kind}): {ref}")
+    except Exception as e:
+        log(f"Facebook publishing failed (YouTube unaffected): {e}")
 
 # Install story_engine (replaces build_prompt, extends emotions, wraps log/audio/validate)
 import story_engine; story_engine.install(sys.modules[__name__])
-
 
 if __name__ == "__main__":
     try:
