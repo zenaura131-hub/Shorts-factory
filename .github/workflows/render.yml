@@ -17,8 +17,8 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: '17 2 * * *'   # 10:17 AM Philippines time
-    - cron: '17 9 * * *'   # 5:17 PM Philippines time
+    - cron: '0 2 * * *'   # 10:00 AM Philippines time (UTC+8)
+    - cron: '0 9 * * *'   # 5:00 PM Philippines time (UTC+8)
 
 permissions:
   contents: write
@@ -89,7 +89,7 @@ jobs:
         run: python main.py
 
       - name: Keep test output
-        if: ${{ always() && github.event.inputs.dry_run == 'true' }}
+        if: ${{ always() }}
         uses: actions/upload-artifact@v6
         with:
           name: test-output
