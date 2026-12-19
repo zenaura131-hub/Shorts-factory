@@ -1,4 +1,4 @@
-"""Drop-in replacement for story_engine.py. Same entry point: install(main_module)."""
+"""Drop-in replacement for story_engine.py. Ranked fallback, dead-model skip, strict gate."""
 import json, os, random, re, time, unicodedata
 from story_data import FORMULAS, HOOKS, ARCHITECTURES, ENDINGS, VOICES
 from story_checks import norm, gate, slop_report, GREETING
@@ -180,25 +180,62 @@ def _tag(h):
     ascii_ = unicodedata.normalize("NFKD", str(h)).encode("ascii", "ignore").decode()
     return re.sub(r"[^A-Za-z0-9]", "", ascii_).lower()
 
+def build_ranked_models(m):
+    """Strict best-to-worst storytelling order."""
+    ranked = []
+    if m.GEMINI_API_KEY:
+        ranked.append(("gemini", "gemini-2.5-flash"))
+        ranked.append(("gemini", "gemini-2.0-flash"))
+    if m.GROQ_API_KEY:
+        ranked.append(("groq", "llama-3.3-70b-versatile"))
+        ranked.append(("groq", "qwen/qwen3-32b"))
+        ranked.append(("groq", "openai/gpt-oss-120b"))
+    if m.GEMINI_API_KEY:
+        ranked.append(("gemini", "gemini-flash-latest"))
+    # If user explicitly set GEMINI_MODEL / GROQ_MODEL env vars, put them first
+    env_gem = os.getenv("GEMINI_MODEL")
+    env_groq = os.getenv("GROQ_MODEL")
+    if env_gem and m.GEMINI_API_KEY:
+        ranked.insert(0, ("gemini", env_gem))
+    if env_groq and m.GROQ_API_KEY:
+        ranked.insert(0, ("groq", env_groq))
+    # dedupe preserving order
+    seen = set()
+    out = []
+    for pair in ranked:
+        if pair not in seen:
+            seen.add(pair)
+            out.append(pair)
+    return out
+
 def make_get_script(m):
     def get_script(history):
         recent = [h.get("title", "") for h in history][-40:]
-        attempts = ([("gemini", x) for x in m.GEMINI_MODELS] if m.GEMINI_API_KEY else []) + \
-                   ([("groq", x) for x in m.GROQ_MODELS] if m.GROQ_API_KEY else [])
-        if not attempts: raise RuntimeError("Add GEMINI_API_KEY or GROQ_API_KEY")
-        dna, feedback, draft, best, last = sample_dna(history), "", None, None, None
-        for i in range(7):
-            provider, model = attempts[i % len(attempts)]
-            if i == 4:
-                dna, feedback, draft = sample_dna(history), "", None
-            m.log(f"Story try {i+1}: {provider}/{model} | {dna['formula']} {dna['architecture']} {dna['hook']}")
+        ranked = build_ranked_models(m)
+        if not ranked:
+            raise RuntimeError("Add GEMINI_API_KEY or GROQ_API_KEY")
+        m.log("Ranked LLM order: " + " -> ".join(f"{p}:{mo}" for p, mo in ranked))
+
+        dead = set()  # models that failed with API/network errors this session
+        dna = sample_dna(history)
+        feedback, draft, best, last = "", None, None, None
+        story_rejections = 0
+
+        for attempt in range(1, 8):
+            alive = [(p, mo) for p, mo in ranked if (p, mo) not in dead]
+            if not alive:
+                dead.clear()
+                alive = ranked
+            provider, model = alive[0]
+            m.log(f"Story try {attempt}: {provider}/{model} | {dna['formula']} {dna['architecture']} {dna['hook']}")
             try:
                 raw = m.extract_json(m.call_llm(provider, model, render_prompt(dna, history, feedback, draft)))
             except Exception as e:
                 last = e
-                m.log(f"  call failed: {str(e)[:200]}")
-                time.sleep(min(2 ** i, 20) + random.random())
+                dead.add((provider, model))
+                m.log(f"  call failed ({provider}/{model}): {str(e)[:200]}")
                 continue
+
             try:
                 script = m.validate_script(raw, recent)
                 plan = raw.get("plan") or {}
@@ -218,19 +255,30 @@ def make_get_script(m):
                 hard, soft = gate(raw, dna, ARCHITECTURES[dna["architecture"]], *dna["target_words"])
             except (ValueError, KeyError, TypeError, AttributeError) as e:
                 last, feedback, draft = e, str(e)[:200], raw
+                story_rejections += 1
                 m.log(f"  rejected: {feedback}")
+                if story_rejections >= 4:
+                    dna, feedback, draft = sample_dna(history), "", None
+                    story_rejections = 0
                 time.sleep(2)
                 continue
+
             for note in soft: m.log(f"  note: {note}")
             for note in hard: m.log(f"  gate: {note}")
             if hard and GATE_MODE == "enforce":
                 if best is None or len(hard) < best[0]: best = (len(hard), script)
                 feedback, draft = "; ".join(hard[:4]), raw
+                story_rejections += 1
+                if story_rejections >= 4:
+                    dna, feedback, draft = sample_dna(history), "", None
+                    story_rejections = 0
                 time.sleep(2)
                 continue
+
             m.log_warnings(script)
-            m.log(f"Story ok: {script['title']} | slop={script['slop_score']}")
+            m.log(f"Story ok: {script['title']} | slop={script['slop_score']} | model={provider}/{model}")
             return script
+
         if best:
             m.log("Using best draft that passed safety checks")
             return best[1]
@@ -259,4 +307,4 @@ def install(m):
     m.BAD_OPENERS = GREETING
     m.build_audio = build_audio
     m.get_script = make_get_script(m)
-    m.log("story_engine v2 installed, gate mode: " + GATE_MODE)
+    m.log("story_engine v3 installed, gate mode: " + GATE_MODE)
