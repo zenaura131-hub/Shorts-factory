@@ -255,5 +255,81 @@
   "youtube_id": "9wrog-0zVjE",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261218_090438.mp4"
+ },
+ {
+  "date": "2026-12-19",
+  "title": "Two Conflicting Alibis on Saturday Morning",
+  "genre": "a roommate",
+  "setting": null,
+  "format": "small wrong",
+  "twist": "funny",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "two_stories",
+   "family": "snowball",
+   "architecture": "straight",
+   "hook": "wrong_name",
+   "ending": "echo",
+   "voice": "deadpan",
+   "tone": "funny",
+   "territory": "a roommate",
+   "gender": "female",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "a roommate",
+   "setting": null,
+   "format": "small wrong",
+   "twist": "funny",
+   "event": "My date brought recovery drinks for my roommate who thinks he dumped me.",
+   "anchor": "electrolyte powder"
+  },
+  "slop_score": 0.0,
+  "slop_categories": {},
+  "viewer_question": "Should I have confessed right away, or kept quiet on the couch?",
+  "plan": {
+   "event": "My date brought recovery drinks for my roommate who thinks he dumped me.",
+   "want": "I wanted Friday night completely alone in my room without anyone talking to me.",
+   "obstacle": "Mark drove over on Saturday morning to help nurse Tara.",
+   "wrong_belief": "I thought Mark had a morning warehouse shift and would just text.",
+   "question": "Why did Mark bring electrolyte powder to the apartment?",
+   "anchor_object": "electrolyte powder",
+   "held_back": "I told Tara that Mark dumped me so she would leave me alone.",
+   "what_it_changes": "Tara's hostility at the door makes sense, and the chocolate under the door was pity.",
+   "last_line": "Tara took the electrolyte powder, then told him to get off our welcome mat."
+  },
+  "backgrounds": [
+   "snaptik_7240154788736879914_hd.mp4",
+   "snaptik_7618650372206316830_hd.mp4",
+   "snaptik_7701691876478340382_hd.mp4"
+  ],
+  "clip_pairs": [
+   [
+    "snaptik_7618650372206316830_hd.mp4",
+    "snaptik_7701691876478340382_hd.mp4"
+   ],
+   [
+    "snaptik_7240154788736879914_hd.mp4",
+    "snaptik_7701691876478340382_hd.mp4"
+   ]
+  ],
+  "voice": "en-US-EmmaMultilingualNeural",
+  "ambience": "wind",
+  "look": {
+   "grade": null,
+   "noise": null,
+   "vignette": null,
+   "flip": false
+  },
+  "line_count": 15,
+  "opener_3w": "mark is standing",
+  "end_line": "Tara took the electrolyte powder, then told him to get off our welcome mat.",
+  "script_preview": "Mark is standing on our welcome mat holding electrolyte powder. Tara opened the door in neon bike shorts, dripping sweat from an eight mile run. I wanted Friday night entirely to myself, without conversation or real pants.",
+  "script_text": "mark is standing on our welcome mat holding electrolyte powder tara opened the door in neon bike shorts dripping sweat from an eight mile run i wanted friday night entirely to myself without conversation or real pants so i texted mark that tara had food poisoning and needed constant broth i figured mark had a morning shift at the warehouse so he would stay in queens instead he traded shifts bought supplies and drove across the bridge to help out i froze by the toaster with half a bagel in my mouth tara squinted at his cardboard tray mark goes are you keeping fluids down tara goes what mark goes your stomach tara looked at the powder then looked at him like he had crawled out of a drain to keep tara from bothering me friday i had told her mark dumped me she spent all night sliding fun size chocolate bars under my bedroom door tara took the electrolyte powder then told him to get off our welcome mat",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "AkJz367qXtk",
+  "disclosed": false
  }
 ]
