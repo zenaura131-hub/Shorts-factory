@@ -16,7 +16,6 @@ from pathlib import Path
 
 import requests
 
-# ------------------------------------------------------------------ settings
 def env_int(name, default):
     raw = (os.getenv(name) or "").strip().lower().replace("%", "").replace("hz", "")
     try:
@@ -66,7 +65,7 @@ MAX_UPLOADS_PER_DAY = env_int("MAX_UPLOADS_PER_DAY", 3)
 VOICE_RATE = env_int("VOICE_RATE", 20)
 VOICE_PITCH = env_int("VOICE_PITCH", 10)
 SCENE_THRESHOLD = env_float("SCENE_THRESHOLD", 0.4)
-HOOK_SFX = env_bool("HOOK_SFX", True)
+HOOK_SFX = env_bool("HOOK_SFX", False)
 HOOK_BOOST = env_float("HOOK_BOOST", 1.25)
 GROUP_MODE = (os.getenv("GROUP_MODE") or "cut").strip().lower()
 
@@ -93,7 +92,6 @@ GAP_WARN, GAP_FAIL = 0.6, 1.2
 def log(msg):
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
-# ------------------------------------------------------------------ story DNA
 PERSPECTIVES = [
     "FIRST-PERSON: The narrator is telling their own experience. Use 'I', 'me', 'my'.",
     "THIRD-PERSON: The narrator is observing someone else. Use 'He', 'She', 'They', or a specific name."
@@ -247,7 +245,6 @@ GRADES = [
 ]
 AMBIENCE_POOL = ["off", "off", "room", "rain", "wind"]
 
-# ------------------------------------------------------------------ history
 def load_history():
     try:
         return json.loads(STATE.read_text())
@@ -333,7 +330,6 @@ def pick_format(history):
     n = len(history)
     return FORMAT_ROTATION[(n // 7) % len(FORMAT_ROTATION)]
 
-# ------------------------------------------------------------------ 1. script
 def build_prompt(recent_titles, history):
     return "", {}
 
@@ -359,7 +355,7 @@ def enforce_pitch(lines):
     new_lines = []
     for l in lines:
         text = l["text"]
-        if len(text.split()) > 18 and ". " in text:
+        if len(text.split()) > 18 and ". " in text and not re.search(r'["\u201c\u201d]', text):
             parts = text.split(". ")
             for i, part in enumerate(parts):
                 if part.strip():
@@ -368,8 +364,8 @@ def enforce_pitch(lines):
                         "emotion": l["emotion"],
                         "pause": "short" if i < len(parts) - 1 else l["pause"]
                     })
-        else:
-            new_lines.append(l)
+            continue
+        new_lines.append(l)
     return new_lines
 
 def polish_delivery(lines):
@@ -547,7 +543,6 @@ def get_script(history):
             time.sleep(min(2 ** i, 20) + random.random())
     raise RuntimeError(f"Could not get a valid story: {last}")
 
-# ------------------------------------------------------------------ 2. audio
 def run(cmd):
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
@@ -607,7 +602,8 @@ async def pick_voice(gender, history):
     try:
         import edge_tts
         available = {v["ShortName"] for v in await edge_tts.list_voices()}
-        pool = [v for v in pool if v in available] or pool
+        filtered = [v for v in pool if v in available]
+        pool = filtered if filtered else (["en-US-AndrewNeural"] if gender == "male" else ["en-US-AvaNeural"])
     except Exception as e:
         log(f"  could not check voice list ({str(e)[:100]})")
     return random.choice(pool)
@@ -805,7 +801,6 @@ async def build_audio(script, history):
         raise RuntimeError(f"dead air {worst:.2f}s (limit {GAP_FAIL}s)")
     return all_words, cursor
 
-# ------------------------------------------------------------------ 3. captions
 ASS_HEADER = """[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -867,7 +862,6 @@ def write_ass(words, path):
             lines.append(f"Dialogue: 0,{ass_time(start)},{ass_time(end)},Default,,0,0,0,,{pop}{' '.join(parts)}\n")
     Path(path).write_text("".join(lines), encoding="utf-8")
 
-# ------------------------------------------------------------------ 4. backgrounds + render
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 
 def local_backgrounds():
@@ -1112,7 +1106,6 @@ def qa_check(path, expected):
         raise RuntimeError("QA failed: " + "; ".join(problems))
     log(f"QA ok: {dur:.1f}s, {int(info['format']['size']) / 1e6:.1f} MB")
 
-# ------------------------------------------------------------------ 5. metadata + upload
 def build_metadata(script, sources=None):
     topical = [h for h in script["hashtags"] if h][:3]
     hashtags = ["Shorts"]
@@ -1129,8 +1122,11 @@ def build_metadata(script, sources=None):
             hashtags.append(h)
     hashtags = hashtags[:5]
     summary = script["summary"] or script["title"]
+    vq = (script.get("viewer_question") or "").strip()
+    vq_block = f"{vq}\n\n" if vq else ""
     description = (
         f"{summary}\n\n"
+        f"{vq_block}"
         f"{' '.join('#' + h for h in hashtags)}\n\n"
         "A new story every day. Subscribe so you do not miss the next one.\n\n"
         "This is a fictional story written with AI and narrated with a synthetic voice. "
@@ -1255,7 +1251,6 @@ def upload_to_facebook(video_path, caption):
     log("FB publish status not confirmed after polling")
     return video_id
 
-# ------------------------------------------------------------------ 6. Facebook via Zapier RSS
 def prune_release_assets(env):
     try:
         out = subprocess.run(
@@ -1346,7 +1341,6 @@ def publish_facebook(final, script, meta, total):
     fb_id = upload_to_facebook(final, caption)
     return ("direct", fb_id) if fb_id else None
 
-# ------------------------------------------------------------------ main
 def check_settings(dry_run):
     missing = []
     if not (GEMINI_API_KEY or GROQ_API_KEY):
@@ -1431,6 +1425,11 @@ def main():
         "format": dna.get("format"),
         "twist": dna.get("twist"),
         "perspective": dna.get("perspective", "")[:30],
+        "dna": {k: v for k, v in dna.items() if k not in ("target_words", "pov", "listener")},
+        "slop_score": script.get("slop_score"),
+        "slop_categories": script.get("slop_categories", {}),
+        "viewer_question": script.get("viewer_question", ""),
+        "plan": script.get("plan", {}),
         "backgrounds": sorted({s["id"] for s, _, _ in plan if s.get("source") == "local"}),
         "clip_pairs": [sorted([plan[i][0]["id"], plan[i + 1][0]["id"]])
                        for i in range(len(plan) - 1)],
