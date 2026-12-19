@@ -331,5 +331,71 @@
   },
   "youtube_id": "AkJz367qXtk",
   "disclosed": false
+ },
+ {
+  "date": "2026-12-19",
+  "title": "The Weekly Pass in the Bin",
+  "genre": "a commute",
+  "setting": null,
+  "format": "found out",
+  "twist": "warm",
+  "perspective": "telling what happened to someo",
+  "dna": {
+   "formula": "overheard",
+   "family": "unsaid",
+   "architecture": "found_message",
+   "hook": "exact_time",
+   "ending": "admission",
+   "voice": "soft",
+   "tone": "warm",
+   "territory": "a commute",
+   "gender": "female",
+   "perspective": "telling what happened to someone you know, as you saw it (I was there)",
+   "genre": "a commute",
+   "setting": null,
+   "format": "found out",
+   "twist": "warm",
+   "event": "Sarah threw away her train pass after receiving a text about taking someone across the border.",
+   "anchor": "canvas tote"
+  },
+  "slop_score": 0.0,
+  "slop_categories": {},
+  "viewer_question": "Should she have told me about the rescue before the commute?",
+  "plan": {
+   "event": "Sarah threw away her train pass after receiving a text about taking someone across the border.",
+   "want": "I wanted to keep her from disappearing from my life.",
+   "obstacle": "I believed she was secretly quitting her job and fleeing the country tonight.",
+   "wrong_belief": "Sarah was abandoning her life to run off with someone across the Canadian border.",
+   "question": "Why is Sarah throwing away her commute pass on a Tuesday evening?",
+   "anchor_object": "canvas tote",
+   "held_back": "Sarah was volunteering to escort an adopted rescue dog to Montreal.",
+   "what_it_changes": "Her secrecy and border trip were about a puppy transport, not running away.",
+   "last_line": "I wanted to be the reason she stayed."
+  },
+  "backgrounds": [
+   "snaptik_7712836092193475847_hd.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-AvaNeural",
+  "ambience": "off",
+  "look": {
+   "grade": "curves=preset=lighter",
+   "noise": null,
+   "vignette": "vignette=PI/6",
+   "flip": false
+  },
+  "line_count": 16,
+  "opener_3w": "at 5:48 pm,",
+  "end_line": "I wanted to be the reason she stayed.",
+  "script_preview": "At 5:48 PM, Sarah threw her weekly commute pass into the bin. Beside her canvas tote, her screen showed a new text. The preview goes, \"They agreed to let you take him across tonight, no questions.\"",
+  "script_text": "at pm sarah threw her weekly commute pass into the bin beside her canvas tote her screen showed a new text the preview goes they agreed to let you take him across tonight no questions i'm like take who across she didn't answer just slid the phone face down she had talked for weeks about vanishing leaving this town behind she was crossing the border with someone else quitting without a word to anyone i pictured her empty desk by tomorrow morning chair pushed in drawers cleaned out we stepped onto the six o'clock train i bought two coffees from the cart handed her one and i'm like stay until friday she goes until friday i nodded looking straight ahead she unlocked the phone and held it out the full text goes montreal rescue approved the deaf spaniel is cleared to travel her canvas tote let out a tiny sneeze i wanted to be the reason she stayed",
+  "distinctiveness": {
+   "max_4g_overlap": 0.003,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "fXSaLRRnbEo",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261219_122607.mp4"
  }
 ]
