@@ -1,4 +1,4 @@
-"""Daily media task v10 — story_engine install + Zapier RSS Facebook route."""
+"""Daily media task v11 — ranked LLM fallback + story_engine install + Zapier RSS Facebook route."""
 
 import asyncio
 import json
@@ -51,10 +51,11 @@ FB_FEED_KEEP = env_int("FB_FEED_KEEP", 5)
 FB_ASSET_KEEP = env_int("FB_ASSET_KEEP", 6)
 FEED_PATH = Path("state/fb_feed.xml")
 
+# Ranked best -> worst storytelling quality
 GEMINI_MODELS = [os.getenv("GEMINI_MODEL")] if os.getenv("GEMINI_MODEL") else [
-    "gemini-flash-latest"]
+    "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"]
 GROQ_MODELS = [os.getenv("GROQ_MODEL")] if os.getenv("GROQ_MODEL") else [
-    "openai/gpt-oss-120b", "qwen/qwen3.8-27b"]
+    "llama-3.3-70b-versatile", "qwen/qwen3-32b", "openai/gpt-oss-120b"]
 
 PRIVACY = (os.getenv("PRIVACY") or "private").strip().lower()
 DRY_RUN = (os.getenv("DRY_RUN") or "false").strip().lower() == "true"
@@ -479,15 +480,21 @@ def call_gemini(prompt, model):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     body = {"contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"responseMimeType": "application/json"}}
-    r = requests.post(url, headers={"x-goog-api-key": GEMINI_API_KEY}, json=body, timeout=90)
+    try:
+        r = requests.post(url, headers={"x-goog-api-key": GEMINI_API_KEY},
+                          json=body, timeout=45)
+    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+        raise RuntimeError(f"Gemini timeout/conn ({model}): {str(e)[:120]}")
+    if r.status_code in (429, 500, 502, 503, 504):
+        raise RuntimeError(f"Gemini {r.status_code} overloaded ({model})")
     r.raise_for_status()
     data = r.json()
     candidates = data.get("candidates") or []
     if not candidates:
-        raise RuntimeError(f"Gemini blocked/empty response: {str(data)[:200]}")
+        raise RuntimeError(f"Gemini blocked/empty response ({model}): {str(data)[:200]}")
     parts = (candidates[0].get("content") or {}).get("parts") or []
     if not parts:
-        raise RuntimeError(f"Gemini no content: {str(candidates[0])[:200]}")
+        raise RuntimeError(f"Gemini no content ({model}): {str(candidates[0])[:200]}")
     return "".join(p.get("text", "") for p in parts if not p.get("thought"))
 
 def call_groq(prompt, model):
@@ -496,10 +503,15 @@ def call_groq(prompt, model):
     body = {"model": model, "temperature": 1.0,
             "messages": [{"role": "user", "content": prompt}],
             "response_format": {"type": "json_object"}}
-    r = requests.post(url, headers=headers, json=body, timeout=90)
-    if r.status_code == 400:
-        body.pop("response_format")
-        r = requests.post(url, headers=headers, json=body, timeout=90)
+    try:
+        r = requests.post(url, headers=headers, json=body, timeout=60)
+        if r.status_code == 400:
+            body.pop("response_format", None)
+            r = requests.post(url, headers=headers, json=body, timeout=60)
+    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+        raise RuntimeError(f"Groq timeout/conn ({model}): {str(e)[:120]}")
+    if r.status_code in (429, 500, 502, 503, 504):
+        raise RuntimeError(f"Groq {r.status_code} ({model}): {r.text[:120]}")
     r.raise_for_status()
     return r.json()["choices"][0]["message"]["content"]
 
@@ -507,6 +519,7 @@ def call_llm(provider, model, prompt):
     return call_gemini(prompt, model) if provider == "gemini" else call_groq(prompt, model)
 
 def get_script(history):
+    # Placeholder — replaced by story_engine.install()
     recent = [h.get("title", "") for h in history][-40:]
     attempts = []
     if GEMINI_API_KEY:
@@ -524,7 +537,6 @@ def get_script(history):
             log(f"  perspective: {dna['perspective'][:30]} | genre: {dna['genre']}")
             script = validate_script(extract_json(call_llm(provider, model, prompt)), recent)
             script["dna"] = dna
-
             d = channel_distinctiveness(script, history)
             if d["max_4g_overlap"] > 0.30:
                 raise ValueError(f"4-gram overlap {d['max_4g_overlap']:.2f} > 0.30")
@@ -533,14 +545,13 @@ def get_script(history):
             if d["max_end_overlap"] > 0.70:
                 raise ValueError(f"ending overlap {d['max_end_overlap']:.2f} > 0.70")
             script["distinctiveness"] = d
-
             log_warnings(script)
             log(f"Story ok: {script['title']} | 4g={d['max_4g_overlap']:.2f} end={d['max_end_overlap']:.2f}")
             return script
         except Exception as e:
             last = e
             log(f"  failed: {str(e)[:200]}")
-            time.sleep(min(2 ** i, 20) + random.random())
+            time.sleep(min(2 ** i, 8) + random.random())
     raise RuntimeError(f"Could not get a valid story: {last}")
 
 def run(cmd):
@@ -1367,6 +1378,7 @@ def main():
     fb_route = ("zapier-rss" if FB_RSS_ENABLED else
                 "direct-api" if (FB_PAGE_ACCESS_TOKEN and FB_PAGE_ID) else "off")
     log(f"DISCLOSE_SYNTHETIC={DISCLOSE_SYNTHETIC} | Facebook route: {fb_route}")
+    log(f"Models: Gemini={GEMINI_MODELS} | Groq={GROQ_MODELS}")
     if FB_RSS_ENABLED and not (GH_TOKEN and REPO):
         log("WARNING: FB_RSS_ENABLED is on but GH_TOKEN / GITHUB_REPOSITORY is missing.")
 
