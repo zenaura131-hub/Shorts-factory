@@ -1,0 +1,38 @@
+name: Fetch TikTok Media
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "TikTok video URL"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ffmpeg
+
+      - name: Install packages
+        run: pip install requests
+
+      - name: Download and upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          MEDIA_RELEASE_TAG: media
+        run: python fetch_media.py "${{ github.event.inputs.url }}"
