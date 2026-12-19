@@ -17,8 +17,8 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: '0 2 * * *'   # 10:00 AM Philippines time (UTC+8)
-    - cron: '0 9 * * *'   # 5:00 PM Philippines time (UTC+8)
+    - cron: '17 2 * * *'   # 10:17 AM Philippines time (UTC+8)
+    - cron: '17 9 * * *'   # 5:17 PM Philippines time (UTC+8)
 
 permissions:
   contents: write
@@ -77,19 +77,20 @@ jobs:
           VOICE_RATE: ${{ vars.VOICE_RATE || '20' }}
           VOICE_PITCH: ${{ vars.VOICE_PITCH || '10' }}
           HOOK_SFX: ${{ vars.HOOK_SFX || 'false' }}
-          PRIVACY: ${{ github.event.inputs.privacy || 'public' }}
+          PRIVACY: ${{ github.event.inputs.privacy || vars.PRIVACY || 'private' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           PAUSE_UPLOADS: ${{ vars.PAUSE_UPLOADS || 'false' }}
           MAX_UPLOADS_PER_DAY: ${{ vars.MAX_UPLOADS_PER_DAY || '3' }}
           FB_API_VERSION: ${{ vars.FB_API_VERSION || 'v26.0' }}
           FB_ONLY: ${{ vars.FB_ONLY || 'false' }}
-          FB_RSS_ENABLED: ${{ vars.FB_RSS_ENABLED || 'true' }}
+          FB_RSS_ENABLED: ${{ vars.FB_RSS_ENABLED || 'false' }}
+          STORY_GATE: ${{ vars.STORY_GATE || 'shadow' }}
           GH_TOKEN: ${{ github.token }}
           DISCLOSE_SYNTHETIC: ${{ (github.event_name == 'workflow_dispatch' && format('{0}', github.event.inputs.disclose_synthetic)) || vars.DISCLOSE_SYNTHETIC || 'false' }}
         run: python main.py
 
       - name: Keep test output
-        if: ${{ always() }}
+        if: ${{ always() && github.event.inputs.dry_run == 'true' }}
         uses: actions/upload-artifact@v6
         with:
           name: test-output
