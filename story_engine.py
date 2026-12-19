@@ -1,156 +1,243 @@
-"""Story engine for Shorts Factory: speaker-first prompt, delivery values, warn-only lint.
-
-Install: put this file next to main.py, then add this ONE line in main.py
-just above  if __name__ == "__main__":
-
-    import story_engine; story_engine.install(sys.modules[__name__])
-
-No new LLM calls. The JSON contract (title, script[text, emotion, pause]) is unchanged.
-"""
-import json
-import random
-import re
+"""Drop-in replacement for story_engine.py. Same entry point: install(main_module)."""
+import json, os, random, re, time, unicodedata
+from story_data import FORMULAS, HOOKS, ARCHITECTURES, ENDINGS, VOICES
+from story_checks import norm, gate, slop_report, GREETING
 
 POVS = ["telling what happened to you (I, me, my)"] * 4 + [
-    "telling what happened to someone you know (my cousin, my friend), as you saw it"]
-
+    "telling what happened to someone you know, as you saw it (I was there)"]
 LISTENERS = ["your closest friend on a late phone call", "a coworker on a break",
              "your cousin in the kitchen", "a friend on the ride home",
              "your sibling while you both should be asleep"]
-
-TERRITORIES = ["a friend group", "family at home", "a brother or sister", "school", "a first job",
-               "money between people", "a group chat", "neighbours", "food", "a commute",
-               "a birthday or holiday", "a roommate", "dating between adults"]
-SHAPES = ["you misread what was going on",
-          "you did something small and wrong, and it came out",
-          "something unfair happened and you had to decide whether to say it",
-          "someone did a quiet kind thing you did not expect",
-          "an awkward moment that kept getting worse",
-          "you found out something you were not supposed to",
-          "you tried to help and made it worse",
-          "someone finally said the thing everyone was avoiding"]
-TONES = ["funny", "awkward", "warm", "it stings", "petty and a bit funny", "quietly sad"]
-
+TERRITORIES = ["a friend group", "family at home", "a brother or sister", "school",
+               "a first job", "money between people", "a group chat", "neighbours",
+               "food", "a commute", "a birthday or holiday", "a roommate",
+               "dating between adults"]
 DELIVERY = {"neutral": (0, 0, 0), "quick": (9, 1, 0), "slow": (-10, -2, -3)}
-
 MALE = ["en-US-AndrewMultilingualNeural", "en-US-BrianMultilingualNeural", "en-US-AndrewNeural"]
 FEMALE = ["en-US-AvaMultilingualNeural", "en-US-EmmaMultilingualNeural", "en-US-AvaNeural"]
+WORDS = tuple(int(x) for x in os.getenv("STORY_WORDS", "130-170").split("-"))
+GATE_MODE = os.getenv("STORY_GATE", "shadow")
+
+WINDOWS = {"territory": 7, "formula": 10, "family": 2, "tone": 2,
+           "architecture": 3, "hook": 8, "ending": 2, "voice": 3}
+LEGACY = {"territory": "genre", "tone": "twist"}
+
+def _h(entry, key):
+    nested = entry.get("dna") or {}
+    for k in (key, LEGACY.get(key)):
+        if k and (nested.get(k) or (k != "voice" and entry.get(k))):
+            return nested.get(k) or entry.get(k)
+    return None
+
+def _weight(history, key, value, k=8, min_n=8):
+    scored = [h for h in history[-90:] if isinstance(h.get("avp"), (int, float))]
+    mine = [h["avp"] for h in scored if _h(h, key) == value]
+    if len(mine) < min_n: return 1.0
+    overall = sum(h["avp"] for h in scored) / len(scored)
+    shrunk = (sum(mine) + k * overall) / (len(mine) + k)
+    return min(1.6, max(0.6, 1 + (shrunk - overall) / 20))
+
+def _pick(pool, history, key, base=None):
+    used = {_h(h, key) for h in history[-WINDOWS[key]:]}
+    options = [x for x in pool if x not in used] or list(pool)
+    w = [(base or {}).get(x, 1.0) * _weight(history, key, x) for x in options]
+    return random.choices(options, weights=w)[0]
+
+def sample_dna(history):
+    used_fam = {_h(h, "family") for h in history[-WINDOWS["family"]:]}
+    pool = [f for f, v in FORMULAS.items() if v[0] not in used_fam] or list(FORMULAS)
+    formula = _pick(pool, history, "formula")
+    family, shape, tones = FORMULAS[formula][:3]
+    tone = _pick(tones, history, "tone")
+    arch = _pick([a for a, v in ARCHITECTURES.items() if family in v["families"]],
+                 history, "architecture", base={"straight": 3.0})
+    hook = _pick([h for h, v in HOOKS.items() if family in v[2]], history, "hook")
+    ending = _pick(ARCHITECTURES[arch]["endings"], history, "ending")
+    voice = _pick([v for v, x in VOICES.items() if tone in x[0]] or list(VOICES), history, "voice")
+    territory = _pick(TERRITORIES, history, "territory")
+    gender = random.choice(["male", "female"])
+    pov = random.choice(POVS)
+    return {"formula": formula, "family": family, "architecture": arch, "hook": hook,
+            "ending": ending, "voice": voice, "tone": tone, "territory": territory,
+            "gender": gender, "pov": pov, "listener": random.choice(LISTENERS),
+            "target_words": list(WORDS),
+            "perspective": pov, "genre": territory, "setting": None, "format": shape, "twist": tone}
 
 SCHEMA = {
-    "plan": {"event": "", "want": "", "obstacle": "", "question": "",
-             "held_back": "", "why_tell": "", "last_line": ""},
-    "title": "", "summary": "", "hashtags": ["", "", ""], "keywords": [""],
-    "narrator_gender": "",
-    "script": [{"text": "", "emotion": "neutral", "pause": "short"}],
+  "plan": {"event": "", "want": "", "obstacle": "", "wrong_belief": "", "question": "",
+           "anchor_object": "", "held_back": "", "what_it_changes": "", "last_line": ""},
+  "narrator_gender": "",
+  "script": [{"beat": "", "text": "", "emotion": "neutral", "pause": "short"}],
+  "title": "", "summary": "", "viewer_question": "", "hashtags": ["", "", ""], "keywords": [""],
 }
 
-PROMPT = """You are not writing. You are one person telling @LISTENER@ about something that happened, and you still think about it. A text-to-speech voice that cannot act will read your words.
+PROMPT = """You are one person telling @LISTENER@ about something that happened. A text-to-speech voice with almost no acting range will read your words, so the words have to do the work.
 
-TODAY
+THIS STORY
 Narrator: @GENDER@, @POV@
+Mood: @TONE@. @VOICE@
 Part of life: @TERRITORY@
-What kind of thing happened: @SHAPE@
-How it feels: @TONE@
-Already told, so pick a different event: @AVOID@
+What happens: @FORMULA@
+Already told, pick something clearly different: @AVOID@
 
-STEP 1: fill in "plan" before writing any line
-event: one thing that happened, in one flat sentence. Believable, but odd enough to tell someone.
-want: what the narrator wanted
-obstacle: what got in the way
-question: what the listener will wonder after line 1
-held_back: one fact saved for late in the story
-why_tell: why it still matters to the narrator
-last_line: an action or spoken line that answers the question or flips it
+STEP 1. Fill "plan" before writing any line.
+event: what happened, one flat sentence, believable but odd enough to repeat
+want, obstacle: what you wanted and what got in the way
+wrong_belief: what you thought was going on
+question: what the listener wonders after line 1
+anchor_object: one ordinary thing, one or two words
+held_back: one fact you save for late
+what_it_changes: which earlier moment means something else once held_back is out
+last_line: an action or a spoken line
 
-STEP 2: write the script from the plan
-1. Line 1 drops the listener into the odd part. Under 12 words. No greeting, do not start with "so".
-2. By line 3 we know who is involved and where.
-3. Each thing happens because of, or in spite of, the thing before.
-4. The narrator's reaction comes out in plain talk ("and I'm just standing there"), most of all right before the big moment.
-5. The narrator is a bit wrong or awkward too.
-6. Two to four spoken lines. People dodge, ask small things, answer short. Use "I said", "she goes", "he was like" so it is always clear who is talking.
-7. One or two ordinary details that change what happens.
-8. Reveal held_back late. Stop on last_line. No lesson, no summing up.
+STEP 2. Write the script in these beats, in order, and put the beat name on every line.
+@BEATS@
+Line 1: @HOOK@ Under 12 words, no greeting.
+Ending: @ENDING@
 
-HOW IT SOUNDS
-The voice cannot act, so the words carry the feeling. Understate: big things in small words. Everyday words, contractions, uneven sentence lengths. No similes, no metaphors, objects do not feel things.
+TELLING IT
+- Mention anchor_object early, in passing, as if it doesn't matter. Bring it back when held_back comes out.
+- Each thing happens because of, or in spite of, the thing before.
+- Hold on to wrong_belief until the turn. Say what you did, not what you know now.
+- You were a bit wrong or awkward too.
+
+TALKING
+- @TURNS@ spoken lines. Name the speaker before the words: she goes, "..." / I'm like, "..."
+- People answer sideways, cut each other off, repeat a word, leave things unsaid. At least one reply is under five words.
+
+SOUND
+- Everyday words and contractions. Say what you did or saw, not what you felt.
+  written: I felt a wave of guilt.
+  said: I couldn't even look at her.
+  written: She explained that she had not wanted to worry me.
+  said: She goes, "You'd have made a face."
+- Mix lengths hard: some sentences three words, some fifteen.
+- Commas where you'd breathe. No dashes, semicolons, brackets, ellipses or capitals for stress.
 
 DELIVERY
-emotion: "neutral" for most lines, "quick" when flustered or rambling, "slow" for at most 3 lines that should sink in.
-pause is the silence AFTER a line: "none" runs straight into the next line (use it for run-on talk), "short" is normal, "beat" goes on the line BEFORE a reveal, at most 2 times.
-Punctuate the way you would say it. The voice follows commas and question marks.
+emotion: "neutral" for most lines, "quick" for flustered run-ons, "slow" for at most 3 late lines.
+pause is the silence AFTER a line: "none" runs on, "short" is normal, "beat" goes on the line just before the reveal and at most one other.
 
 LIMITS
-110 to 160 words, 10 to 18 lines, at most 18 words per line. Everyone is fictional. Romance only between adults. Nothing sexual or violent, nothing about self-harm, no real people or brands.
+@LO@ to @HI@ words, 10 to 18 lines, at most 18 words a line. Everyone is fictional. Romance only between adults. Nothing sexual or violent, nothing about self-harm, no real people or brands.
 
 BEFORE YOU ANSWER
-Reread each line. Fix it if nobody would say it out loud, if cutting it changes nothing, if it sounds like a quote, or if line 1 gives away the ending.
+Say each line out loud in your head. Cut any line that changes nothing. Rewrite any line that sounds written. Check that line 1 doesn't give away held_back.
 
-title: plain and specific, under 60 characters, does not give away the ending.
-narrator_gender must be "@GENDER@".@RETRY@
+Then write title (under 60 characters, names what went wrong, not how it ended), summary (one sentence, no ending) and viewer_question (a question with two fair answers, about a choice in this story, under 15 words, never asking people to comment). narrator_gender is "@GENDER@".@RETRY@
 
-Return only JSON in this shape:
+Return only JSON, keys in this order:
 @SCHEMA@"""
 
-_last_error = [""]
-
-
-def _fresh(pool, used):
-    return random.choice([x for x in pool if x not in used] or pool)
-
+def render_prompt(dna, history, feedback="", draft=None):
+    arch = ARCHITECTURES[dna["architecture"]]
+    lo, hi = dna["target_words"]
+    mid = (lo + hi) // 2
+    beats = "\n".join(f"- {k} (about {round(mid*p/100)} words): {d}" for k, p, d in arch["beats"])
+    used = [_h(h, "event") or h.get("title", "") for h in history[-12:]]
+    retry = ""
+    if feedback:
+        retry = f"\n\nYour last draft was rejected: {feedback}. Keep the same event and fix only that."
+        if draft: retry += "\nRejected draft:\n" + json.dumps(draft, ensure_ascii=False)
+    values = {"LISTENER": dna["listener"], "GENDER": dna["gender"], "POV": dna["pov"],
+              "TONE": dna["tone"], "VOICE": VOICES[dna["voice"]][1], "TERRITORY": dna["territory"],
+              "FORMULA": FORMULAS[dna["formula"]][4], "BEATS": beats, "HOOK": HOOKS[dna["hook"]][1],
+              "ENDING": ENDINGS[dna["ending"]], "TURNS": f"{arch['turns'][0]} to {arch['turns'][1]}",
+              "LO": str(lo), "HI": str(hi), "SCHEMA": json.dumps(SCHEMA),
+              "AVOID": " | ".join(u[:60] for u in used if u) or "nothing yet", "RETRY": retry}
+    return re.sub(r"@([A-Z]+)@", lambda m: values.get(m.group(1), m.group(0)), PROMPT)
 
 def build_prompt(recent_titles, history):
-    territory = _fresh(TERRITORIES, [h.get("genre") for h in history[-7:]])
-    shape = _fresh(SHAPES, [h.get("format") for h in history[-5:]])
-    tone = _fresh(TONES, [h.get("twist") for h in history[-3:]])
-    pov = random.choice(POVS)
-    gender = random.choice(["male", "female"])
-    told = [h.get("script_preview", "")[:90] for h in history[-20:] if h.get("script_preview")]
-    avoid = " | ".join(told + list(recent_titles[-15:])) or "nothing yet"
-    retry = ""
-    if _last_error[0]:
-        retry = f"\nYour last attempt was rejected: {_last_error[0]}. Fix that."
-        _last_error[0] = ""
-    values = {"LISTENER": random.choice(LISTENERS), "GENDER": gender, "POV": pov,
-              "TERRITORY": territory, "SHAPE": shape, "TONE": tone,
-              "SCHEMA": json.dumps(SCHEMA), "RETRY": retry}
-    text = PROMPT
-    for key, val in values.items():
-        text = text.replace(f"@{key}@", val)
-    text = text.replace("@AVOID@", avoid)
-    dna = {"perspective": pov, "genre": territory, "setting": None,
-           "format": shape, "twist": tone}
-    return text, dna
+    dna = sample_dna(history)
+    return render_prompt(dna, history), dna
 
+def _cap_delivery(lines):
+    slow = beats = 0
+    for l in reversed(lines):
+        if l["emotion"] not in DELIVERY: l["emotion"] = "neutral"
+        if l["emotion"] == "slow":
+            slow += 1
+            if slow > 3: l["emotion"] = "neutral"
+        if l["pause"] in ("beat", "long"):
+            beats += 1
+            if beats > 2: l["pause"] = "short"
 
-POETIC = re.compile(r"\b(silence|echo\w*|shadows?|weight|whisper\w*|ache[sd]?|fade[sd]?|forever|"
-                    r"ghosts?|heartbeat|somewhere between)\b", re.I)
-SIMILE = re.compile(r"\b(like (a|an|the) \w+ (of|that)|as if the)\b", re.I)
-SLOGAN = re.compile(r"\b(wasn't|not) [^.?!]{1,50}[.,;] ?(it|that) was\b", re.I)
-STIFF = re.compile(r"\b(did not|do not|was not|could not|would not|I am|it is)\b")
-LESSON = re.compile(r"\b(sometimes|i learned|i reali[sz]ed|the truth is|that's when i knew|some people)\b", re.I)
+def split_long(lines):
+    out = []
+    for l in lines:
+        parts = re.split(r"(?<=[.?!])\s+", l["text"]) if len(l["text"].split()) > 18 else [l["text"]]
+        chunks, buf = [], ""
+        for p in parts:
+            buf = (buf + " " + p).strip()
+            if buf.count('"') % 2 == 0: chunks.append(buf); buf = ""
+        if buf: chunks.append(buf)
+        for i, c in enumerate(chunks):
+            out.append({"text": c, "emotion": l["emotion"],
+                        "pause": "short" if i < len(chunks) - 1 else l["pause"]})
+    return out
 
+def _tag(h):
+    ascii_ = unicodedata.normalize("NFKD", str(h)).encode("ascii", "ignore").decode()
+    return re.sub(r"[^A-Za-z0-9]", "", ascii_).lower()
 
-def lint(script):
-    """Return warnings. Never blocks a video."""
-    lines = [l["text"].replace("\u2019", "'") for l in script["script"]]
-    notes = []
-    for i, text in enumerate(lines, 1):
-        for name, rx in (("poetic word", POETIC), ("simile", SIMILE),
-                         ("slogan contrast", SLOGAN), ("stiff wording", STIFF)):
-            if rx.search(text):
-                notes.append(f"line {i} {name}: {text}")
-    if len(lines[0].split()) > 12:
-        notes.append("hook longer than 12 words")
-    if LESSON.search(lines[-1]):
-        notes.append("last line sounds like a lesson")
-    if not any(re.search(r'["\u201c]|\b(said|goes|was like|asked)\b', t, re.I) for t in lines):
-        notes.append("no spoken dialogue")
-    return notes
-
+def make_get_script(m):
+    def get_script(history):
+        recent = [h.get("title", "") for h in history][-40:]
+        attempts = ([("gemini", x) for x in m.GEMINI_MODELS] if m.GEMINI_API_KEY else []) + \
+                   ([("groq", x) for x in m.GROQ_MODELS] if m.GROQ_API_KEY else [])
+        if not attempts: raise RuntimeError("Add GEMINI_API_KEY or GROQ_API_KEY")
+        dna, feedback, draft, best, last = sample_dna(history), "", None, None, None
+        for i in range(7):
+            provider, model = attempts[i % len(attempts)]
+            if i == 4:
+                dna, feedback, draft = sample_dna(history), "", None
+            m.log(f"Story try {i+1}: {provider}/{model} | {dna['formula']} {dna['architecture']} {dna['hook']}")
+            try:
+                raw = m.extract_json(m.call_llm(provider, model, render_prompt(dna, history, feedback, draft)))
+            except Exception as e:
+                last = e
+                m.log(f"  call failed: {str(e)[:200]}")
+                time.sleep(min(2 ** i, 20) + random.random())
+                continue
+            try:
+                script = m.validate_script(raw, recent)
+                plan = raw.get("plan") or {}
+                script["narrator_gender"] = dna["gender"]
+                vq = m.clean_text(raw.get("viewer_question", ""))[:120]
+                script["viewer_question"] = vq if vq.endswith("?") and not m.BLOCKLIST.search(vq) else ""
+                script["plan"] = plan
+                script["dna"] = dict(dna, event=plan.get("event", ""), anchor=plan.get("anchor_object", ""))
+                d = m.channel_distinctiveness(script, history)
+                if d["max_4g_overlap"] > 0.30: raise ValueError("reuses phrases from an earlier story")
+                if d["opener_match"]: raise ValueError("line 1 opens like a recent story")
+                if d["max_end_overlap"] > 0.70: raise ValueError("ending is too close to an earlier story")
+                script["distinctiveness"] = d
+                script["slop_score"], script["slop_categories"] = slop_report([l["text"] for l in script["script"]])
+                script["hashtags"] = list(dict.fromkeys(t for t in map(_tag, raw.get("hashtags", [])) if t and not m.BLOCKLIST.search(t)))[:3]
+                script["keywords"] = [k for k in script["keywords"] if not m.BLOCKLIST.search(k)]
+                hard, soft = gate(raw, dna, ARCHITECTURES[dna["architecture"]], *dna["target_words"])
+            except (ValueError, KeyError, TypeError, AttributeError) as e:
+                last, feedback, draft = e, str(e)[:200], raw
+                m.log(f"  rejected: {feedback}")
+                time.sleep(2)
+                continue
+            for note in soft: m.log(f"  note: {note}")
+            for note in hard: m.log(f"  gate: {note}")
+            if hard and GATE_MODE == "enforce":
+                if best is None or len(hard) < best[0]: best = (len(hard), script)
+                feedback, draft = "; ".join(hard[:4]), raw
+                time.sleep(2)
+                continue
+            m.log_warnings(script)
+            m.log(f"Story ok: {script['title']} | slop={script['slop_score']}")
+            return script
+        if best:
+            m.log("Using best draft that passed safety checks")
+            return best[1]
+        raise RuntimeError(f"Could not get a valid story: {last}")
+    return get_script
 
 def install(m):
-    """Patch the running main.py module."""
     m.build_prompt = build_prompt
     m.EMOTION_OFFSETS.update(DELIVERY)
     m.EMOTIONS.extend(e for e in DELIVERY if e not in m.EMOTIONS)
@@ -159,25 +246,17 @@ def install(m):
     m.MALE_VOICES[:] = MALE
     m.FEMALE_VOICES[:] = FEMALE
 
-    validate, warn, audio = m.validate_script, m.log_warnings, m.build_audio
-
-    def validate_script(d, recent_titles):
-        try:
-            return validate(d, recent_titles)
-        except ValueError as e:
-            _last_error[0] = str(e)[:120]
-            raise
-
-    def log_warnings(script):
-        warn(script)
-        for note in lint(script):
-            m.log(f"  warn: {note}")
-
+    clean, polish, audio = m.clean_text, m.polish_delivery, m.build_audio
+    m.clean_text = lambda t: clean(norm(t))
+    def polish_delivery(lines):
+        polish(lines); _cap_delivery(lines)
     async def build_audio(script, history):
         words, total = await audio(script, history)
-        m.log(f"Pace: {len(words) / total * 60:.0f} words per minute, {total:.1f}s")
+        if total: m.log(f"Pace: {len(words) / total * 60:.0f} words per minute, {total:.1f}s")
         return words, total
-
-    m.validate_script = validate_script
-    m.log_warnings = log_warnings
+    m.polish_delivery = polish_delivery
+    m.enforce_pitch = split_long
+    m.BAD_OPENERS = GREETING
     m.build_audio = build_audio
+    m.get_script = make_get_script(m)
+    m.log("story_engine v2 installed, gate mode: " + GATE_MODE)
