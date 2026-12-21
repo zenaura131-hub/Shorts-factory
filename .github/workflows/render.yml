@@ -11,7 +11,7 @@ on:
       dry_run:
         description: "Test only: make the video but do NOT upload it"
         type: boolean
-        default: true
+        default: false
       disclose_synthetic:
         description: "Add AI 'altered or synthetic content' label"
         type: boolean
@@ -34,13 +34,25 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Print execution mode
+        run: |
+          echo "event=${{ github.event_name }} run=${{ github.run_id }} ref=${{ github.ref }}"
+          echo "dry_run=${{ github.event.inputs.dry_run || 'false' }} privacy=${{ github.event.inputs.privacy || vars.PRIVACY || 'public' }}"
+          echo "fb_rss=${{ vars.FB_RSS_ENABLED || 'false' }} story_gate=${{ vars.STORY_GATE || 'enforce' }}"
+
       - name: Fetch media files
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           mkdir -p media
-          gh release download media --pattern '*.mp4' --pattern '*.mov' --pattern '*.m4v' --pattern '*.webm' --pattern '*.mkv' --dir media --clobber
+          gh release download media --pattern '*.mp4' --pattern '*.mov' \
+            --pattern '*.m4v' --pattern '*.webm' --pattern '*.mkv' \
+            --dir media --clobber
+          if ! find media -type f -print -quit | grep -q .; then
+            echo "::error::No background media downloaded from the media release"
+            exit 1
+          fi
 
       - uses: actions/setup-python@v6
         with:
@@ -77,14 +89,15 @@ jobs:
           VOICE_RATE: ${{ vars.VOICE_RATE || '20' }}
           VOICE_PITCH: ${{ vars.VOICE_PITCH || '10' }}
           HOOK_SFX: ${{ vars.HOOK_SFX || 'false' }}
-          PRIVACY: ${{ github.event.inputs.privacy || vars.PRIVACY || 'private' }}
+          # FIX: scheduled runs default to public, manual still defaults to private form value
+          PRIVACY: ${{ github.event.inputs.privacy || vars.PRIVACY || 'public' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           PAUSE_UPLOADS: ${{ vars.PAUSE_UPLOADS || 'false' }}
           MAX_UPLOADS_PER_DAY: ${{ vars.MAX_UPLOADS_PER_DAY || '3' }}
           FB_API_VERSION: ${{ vars.FB_API_VERSION || 'v26.0' }}
           FB_ONLY: ${{ vars.FB_ONLY || 'false' }}
           FB_RSS_ENABLED: ${{ vars.FB_RSS_ENABLED || 'false' }}
-          STORY_GATE: ${{ vars.STORY_GATE || 'shadow' }}
+          STORY_GATE: ${{ vars.STORY_GATE || 'enforce' }}
           GH_TOKEN: ${{ github.token }}
           DISCLOSE_SYNTHETIC: ${{ (github.event_name == 'workflow_dispatch' && format('{0}', github.event.inputs.disclose_synthetic)) || vars.DISCLOSE_SYNTHETIC || 'false' }}
         run: python main.py
@@ -97,6 +110,7 @@ jobs:
           path: |
             work/final.mp4
             work/metadata.json
+            work/llm_diagnostics.json
           retention-days: 3
           if-no-files-found: ignore
 
