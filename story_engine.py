@@ -183,8 +183,9 @@ def _tag(h):
 def build_ranked_models(m):
     ranked = []
     if m.GEMINI_API_KEY:
-        ranked.append(("gemini", "gemini-2.5-flash"))
-        ranked.append(("gemini", "gemini-2.0-flash"))
+        ranked.append(("gemini", "gemini-3.5-flash-lite"))
+        ranked.append(("gemini", "gemini-3.8-flash"))
+        ranked.append(("gemini", "gemini-3.6-flash"))
     if m.GROQ_API_KEY:
         ranked.append(("groq", "llama-3.3-70b-versatile"))
         ranked.append(("groq", "qwen/qwen3-32b"))

@@ -7,7 +7,7 @@ on:
         description: "Who can see the video (private, unlisted or public)"
         type: choice
         options: [private, unlisted, public]
-        default: private
+        default: public
       dry_run:
         description: "Test only: make the video but do NOT upload it"
         type: boolean
@@ -38,7 +38,7 @@ jobs:
         run: |
           echo "event=${{ github.event_name }} run=${{ github.run_id }} ref=${{ github.ref }}"
           echo "dry_run=${{ github.event.inputs.dry_run || 'false' }} privacy=${{ github.event.inputs.privacy || vars.PRIVACY || 'public' }}"
-          echo "fb_rss=${{ vars.FB_RSS_ENABLED || 'false' }} story_gate=${{ vars.STORY_GATE || 'enforce' }}"
+          echo "fb_rss=${{ vars.FB_RSS_ENABLED || 'false' }} story_gate=${{ vars.STORY_GATE || 'enforce' }} gemini_model=${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}"
 
       - name: Fetch media files
         env:
@@ -84,7 +84,7 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
           GROQ_MODEL: ${{ vars.GROQ_MODEL }}
           VOICE_RATE: ${{ vars.VOICE_RATE || '20' }}
           VOICE_PITCH: ${{ vars.VOICE_PITCH || '10' }}

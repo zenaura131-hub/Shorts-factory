@@ -52,7 +52,7 @@ FB_ASSET_KEEP = env_int("FB_ASSET_KEEP", 6)
 FEED_PATH = Path("state/fb_feed.xml")
 
 GEMINI_MODELS = [os.getenv("GEMINI_MODEL")] if os.getenv("GEMINI_MODEL") else [
-    "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"]
+    "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash"]
 GROQ_MODELS = [os.getenv("GROQ_MODEL")] if os.getenv("GROQ_MODEL") else [
     "llama-3.3-70b-versatile", "qwen/qwen3-32b", "openai/gpt-oss-120b"]
 
@@ -1444,7 +1444,7 @@ def main():
     except Exception as e:
         log(f"No valid script after retries: {e}")
         log_skip(f"script generation failed: {str(e)[:100]}")
-        return
+        raise RuntimeError("Story generation failed; no upload was made") from e
 
     words, total = asyncio.run(build_audio(script, history))
     write_ass(words, WORK / "captions.ass")
