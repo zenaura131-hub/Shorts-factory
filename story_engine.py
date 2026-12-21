@@ -1,4 +1,4 @@
-"""Drop-in replacement for story_engine.py. Ranked fallback, dead-model skip, strict gate."""
+"""Drop-in replacement for story_engine.py. Ranked fallback, dead-model skip, diagnostics, strict gate."""
 import json, os, random, re, time, unicodedata
 from story_data import FORMULAS, HOOKS, ARCHITECTURES, ENDINGS, VOICES
 from story_checks import norm, gate, slop_report, GREETING
@@ -181,7 +181,6 @@ def _tag(h):
     return re.sub(r"[^A-Za-z0-9]", "", ascii_).lower()
 
 def build_ranked_models(m):
-    """Strict best-to-worst storytelling order."""
     ranked = []
     if m.GEMINI_API_KEY:
         ranked.append(("gemini", "gemini-2.5-flash"))
@@ -192,14 +191,14 @@ def build_ranked_models(m):
         ranked.append(("groq", "openai/gpt-oss-120b"))
     if m.GEMINI_API_KEY:
         ranked.append(("gemini", "gemini-flash-latest"))
-    # If user explicitly set GEMINI_MODEL / GROQ_MODEL env vars, put them first
     env_gem = os.getenv("GEMINI_MODEL")
     env_groq = os.getenv("GROQ_MODEL")
+    prefix = []
     if env_gem and m.GEMINI_API_KEY:
-        ranked.insert(0, ("gemini", env_gem))
+        prefix.append(("gemini", env_gem))
     if env_groq and m.GROQ_API_KEY:
-        ranked.insert(0, ("groq", env_groq))
-    # dedupe preserving order
+        prefix.append(("groq", env_groq))
+    ranked = prefix + ranked
     seen = set()
     out = []
     for pair in ranked:
@@ -216,7 +215,15 @@ def make_get_script(m):
             raise RuntimeError("Add GEMINI_API_KEY or GROQ_API_KEY")
         m.log("Ranked LLM order: " + " -> ".join(f"{p}:{mo}" for p, mo in ranked))
 
-        dead = set()  # models that failed with API/network errors this session
+        diagnostics = []
+        def _write_diag():
+            try:
+                m.WORK.mkdir(exist_ok=True, parents=True)
+                (m.WORK / "llm_diagnostics.json").write_text(json.dumps(diagnostics, indent=1))
+            except Exception:
+                pass
+
+        dead = set()
         dna = sample_dna(history)
         feedback, draft, best, last = "", None, None, None
         story_rejections = 0
@@ -224,8 +231,8 @@ def make_get_script(m):
         for attempt in range(1, 8):
             alive = [(p, mo) for p, mo in ranked if (p, mo) not in dead]
             if not alive:
-                dead.clear()
-                alive = ranked
+                _write_diag()
+                raise RuntimeError(f"All LLM models failed in this session; last error: {last}")
             provider, model = alive[0]
             m.log(f"Story try {attempt}: {provider}/{model} | {dna['formula']} {dna['architecture']} {dna['hook']}")
             try:
@@ -233,6 +240,7 @@ def make_get_script(m):
             except Exception as e:
                 last = e
                 dead.add((provider, model))
+                diagnostics.append({"attempt": attempt, "provider": provider, "model": model, "error": str(e)[:300]})
                 m.log(f"  call failed ({provider}/{model}): {str(e)[:200]}")
                 continue
 
@@ -256,6 +264,7 @@ def make_get_script(m):
             except (ValueError, KeyError, TypeError, AttributeError) as e:
                 last, feedback, draft = e, str(e)[:200], raw
                 story_rejections += 1
+                diagnostics.append({"attempt": attempt, "provider": provider, "model": model, "validation_error": str(e)[:300]})
                 m.log(f"  rejected: {feedback}")
                 if story_rejections >= 4:
                     dna, feedback, draft = sample_dna(history), "", None
@@ -269,16 +278,20 @@ def make_get_script(m):
                 if best is None or len(hard) < best[0]: best = (len(hard), script)
                 feedback, draft = "; ".join(hard[:4]), raw
                 story_rejections += 1
+                diagnostics.append({"attempt": attempt, "provider": provider, "model": model, "gate_hard": hard[:4]})
                 if story_rejections >= 4:
                     dna, feedback, draft = sample_dna(history), "", None
                     story_rejections = 0
                 time.sleep(2)
                 continue
 
+            diagnostics.append({"attempt": attempt, "provider": provider, "model": model, "ok": True, "title": script["title"]})
+            _write_diag()
             m.log_warnings(script)
             m.log(f"Story ok: {script['title']} | slop={script['slop_score']} | model={provider}/{model}")
             return script
 
+        _write_diag()
         if best:
             m.log("Using best draft that passed safety checks")
             return best[1]
@@ -307,4 +320,4 @@ def install(m):
     m.BAD_OPENERS = GREETING
     m.build_audio = build_audio
     m.get_script = make_get_script(m)
-    m.log("story_engine v3 installed, gate mode: " + GATE_MODE)
+    m.log("story_engine v4 installed, gate mode: " + GATE_MODE)
