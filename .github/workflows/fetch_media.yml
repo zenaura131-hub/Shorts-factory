@@ -35,4 +35,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           MEDIA_RELEASE_TAG: media
-        run: python fetch_media.py "${{ github.event.inputs.url }}"
+          MEDIA_ASSET_KEEP: "20"
+          TIKTOK_URL: ${{ github.event.inputs.url }}
+        run: python fetch_media.py "$TIKTOK_URL"
