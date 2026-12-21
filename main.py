@@ -1,4 +1,4 @@
-"""Daily media task v11 — ranked LLM fallback + story_engine install + Zapier RSS Facebook route."""
+"""Daily media task v12 — ranked LLM fallback, verified uploads, hardened FB route."""
 
 import asyncio
 import json
@@ -51,7 +51,6 @@ FB_FEED_KEEP = env_int("FB_FEED_KEEP", 5)
 FB_ASSET_KEEP = env_int("FB_ASSET_KEEP", 6)
 FEED_PATH = Path("state/fb_feed.xml")
 
-# Ranked best -> worst storytelling quality
 GEMINI_MODELS = [os.getenv("GEMINI_MODEL")] if os.getenv("GEMINI_MODEL") else [
     "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"]
 GROQ_MODELS = [os.getenv("GROQ_MODEL")] if os.getenv("GROQ_MODEL") else [
@@ -340,10 +339,31 @@ def extract_json(text):
     try:
         return json.loads(text)
     except Exception:
-        m = re.search(r"\{.*\}", text, re.S)
-        if not m:
+        start = text.find("{")
+        if start == -1:
             raise ValueError("no JSON found in model output")
-        return json.loads(m.group(0))
+        depth = 0
+        in_str = False
+        escape = False
+        for i in range(start, len(text)):
+            c = text[i]
+            if in_str:
+                if escape:
+                    escape = False
+                elif c == "\\":
+                    escape = True
+                elif c == '"':
+                    in_str = False
+            else:
+                if c == '"':
+                    in_str = True
+                elif c == "{":
+                    depth += 1
+                elif c == "}":
+                    depth -= 1
+                    if depth == 0:
+                        return json.loads(text[start:i + 1])
+        raise ValueError("no complete JSON object found in model output")
 
 def clean_text(t):
     t = re.sub(r"\[[^\]]{0,40}\]", " ", str(t))
@@ -519,7 +539,6 @@ def call_llm(provider, model, prompt):
     return call_gemini(prompt, model) if provider == "gemini" else call_groq(prompt, model)
 
 def get_script(history):
-    # Placeholder — replaced by story_engine.install()
     recent = [h.get("title", "") for h in history][-40:]
     attempts = []
     if GEMINI_API_KEY:
@@ -1169,7 +1188,13 @@ def get_youtube():
         token=None, refresh_token=YT_REFRESH_TOKEN, client_id=YT_CLIENT_ID,
         client_secret=YT_CLIENT_SECRET, token_uri="https://oauth2.googleapis.com/token",
         scopes=["https://www.googleapis.com/auth/youtube.upload"])
-    creds.refresh(Request())
+    try:
+        creds.refresh(Request())
+    except Exception as exc:
+        raise RuntimeError(
+            "YouTube OAuth refresh failed; verify YOUTUBE_REFRESH_TOKEN, CLIENT_ID, "
+            "CLIENT_SECRET and youtube.upload scope: " + str(exc)
+        ) from exc
     return build("youtube", "v3", credentials=creds, cache_discovery=False)
 
 def upload(youtube, path, meta):
@@ -1187,11 +1212,15 @@ def upload(youtube, path, meta):
         ("snippet,status,paidProductPlacementDetails", set()),
         ("snippet,status", {"paid"}),
     ]
+    if not DISCLOSE_SYNTHETIC:
+        attempts.append(("snippet,status", {"paid", "synthetic"}))
     last_error = None
     for parts, drop in attempts:
         body = json.loads(json.dumps(base))
         if "paid" in drop:
             body.pop("paidProductPlacementDetails", None)
+        if "synthetic" in drop:
+            body["status"].pop("containsSyntheticMedia", None)
         media = MediaFileUpload(str(path), mimetype="video/mp4",
                                 chunksize=8 * 1024 * 1024, resumable=True)
         req = youtube.videos().insert(part=parts, body=body, media_body=media)
@@ -1199,9 +1228,23 @@ def upload(youtube, path, meta):
             resp = None
             while resp is None:
                 _, resp = req.next_chunk(num_retries=5)
-            return resp["id"]
+            vid = resp["id"]
+            try:
+                info = youtube.videos().list(part="status,snippet", id=vid).execute()
+                items = info.get("items") or []
+                if items:
+                    st = items[0].get("status", {})
+                    log(f"YouTube upload verified: id={vid} privacy={st.get('privacyStatus')} "
+                        f"uploadStatus={st.get('uploadStatus')}")
+                else:
+                    log(f"YouTube upload returned id {vid} but list returned no items")
+            except Exception as ve:
+                log(f"YouTube verification failed for {vid}: {str(ve)[:200]}")
+            return vid
         except HttpError as e:
             last_error = e
+            body_text = e.content.decode("utf-8", "ignore")[:300] if e.content else ""
+            log(f"YouTube upload HTTP {e.resp.status}: {body_text}")
             if e.resp.status == 400:
                 continue
             raise
@@ -1227,6 +1270,8 @@ def upload_to_facebook(video_path, caption):
             "offset": "0",
             "file_size": str(video_size)
         }, data=f, timeout=600)
+        if r.content:
+            log(f"FB transfer response: {r.text[:200]}")
         r.raise_for_status()
 
     finish_payload = {
@@ -1259,8 +1304,8 @@ def upload_to_facebook(video_path, caption):
                 return video_id
             if status == "error":
                 raise RuntimeError(f"FB publish error: {payload}")
-    log("FB publish status not confirmed after polling")
-    return video_id
+    log(f"FB publish status not confirmed after polling for video {video_id}")
+    raise RuntimeError(f"Facebook publish status not confirmed after polling for video {video_id}")
 
 def prune_release_assets(env):
     try:
@@ -1341,8 +1386,9 @@ def publish_facebook(final, script, meta, total):
     if not (FB_RSS_ENABLED or (FB_PAGE_ACCESS_TOKEN and FB_PAGE_ID)):
         log("Facebook is not configured. Skipping Facebook.")
         return None
-    if total > FB_MAX_SECONDS:
-        log(f"Duration {total:.1f}s > Facebook limit {FB_MAX_SECONDS}s. Skipping FB.")
+    actual = probe_duration(final) or total
+    if actual > FB_MAX_SECONDS:
+        log(f"Duration {actual:.1f}s > Facebook limit {FB_MAX_SECONDS}s. Skipping FB.")
         return None
     caption = build_fb_caption(script)
     if FB_RSS_ENABLED:
@@ -1366,6 +1412,10 @@ def check_settings(dry_run):
                 missing.append(name)
     if PRIVACY not in ("private", "unlisted", "public"):
         missing.append("PRIVACY")
+    if FB_RSS_ENABLED and not (GH_TOKEN and REPO):
+        missing.append("GH_TOKEN and GITHUB_REPOSITORY for Facebook RSS route")
+    if FB_ONLY and not (FB_RSS_ENABLED or (FB_PAGE_ID and FB_PAGE_ACCESS_TOKEN)):
+        missing.append("Facebook route: configure FB_RSS_ENABLED or FB_PAGE_ID + FB_PAGE_ACCESS_TOKEN")
     if missing:
         raise RuntimeError("Missing settings: " + "; ".join(missing))
 
@@ -1422,6 +1472,8 @@ def main():
     if FB_ONLY:
         log("FB_ONLY mode: sending to Facebook only")
         result = publish_facebook(final, script, meta, total)
+        if not result:
+            raise RuntimeError("FB_ONLY requested but Facebook publication returned no result")
         log(f"Facebook test result: {result}")
         return
 
@@ -1462,13 +1514,19 @@ def main():
 
     try:
         result = publish_facebook(final, script, meta, total)
-        if result:
+        if not result:
+            if FB_RSS_ENABLED or FB_ONLY:
+                raise RuntimeError("Facebook route returned no publication result")
+            log("Facebook skipped (no result)")
+        else:
             kind, ref = result
             history[-1]["facebook_id" if kind == "direct" else "facebook_feed_url"] = ref
             save_history(history)
             log(f"Facebook ({kind}): {ref}")
     except Exception as e:
         log(f"Facebook publishing failed (YouTube unaffected): {e}")
+        if FB_RSS_ENABLED or FB_ONLY:
+            raise
 
 import story_engine; story_engine.install(sys.modules[__name__])
 
