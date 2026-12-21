@@ -500,13 +500,30 @@ def call_gemini(prompt, model):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     body = {"contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"responseMimeType": "application/json"}}
-    try:
-        r = requests.post(url, headers={"x-goog-api-key": GEMINI_API_KEY},
-                          json=body, timeout=45)
-    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
-        raise RuntimeError(f"Gemini timeout/conn ({model}): {str(e)[:120]}")
-    if r.status_code in (429, 500, 502, 503, 504):
-        raise RuntimeError(f"Gemini {r.status_code} overloaded ({model})")
+    retryable = (429, 500, 502, 503, 504)
+    for attempt in range(3):
+        try:
+            r = requests.post(url, headers={"x-goog-api-key": GEMINI_API_KEY},
+                              json=body, timeout=45)
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+            if attempt == 2:
+                raise RuntimeError(f"Gemini timeout/conn ({model}) after 3 attempts: {str(e)[:120]}")
+            delay = min(2 ** (attempt + 1), 8) + random.random()
+            log(f"Gemini transient connection error ({model}); retry {attempt + 2}/3 in {delay:.1f}s")
+            time.sleep(delay)
+            continue
+        if r.status_code in retryable:
+            if attempt == 2:
+                raise RuntimeError(f"Gemini {r.status_code} overloaded ({model}) after 3 attempts")
+            try:
+                delay = min(max(float(r.headers.get("Retry-After", "")), 0), 30)
+            except (TypeError, ValueError):
+                delay = min(2 ** (attempt + 1), 8)
+            delay += random.random()
+            log(f"Gemini HTTP {r.status_code} ({model}); retry {attempt + 2}/3 in {delay:.1f}s")
+            time.sleep(delay)
+            continue
+        break
     r.raise_for_status()
     data = r.json()
     candidates = data.get("candidates") or []
@@ -1429,6 +1446,8 @@ def main():
                 "direct-api" if (FB_PAGE_ACCESS_TOKEN and FB_PAGE_ID) else "off")
     log(f"DISCLOSE_SYNTHETIC={DISCLOSE_SYNTHETIC} | Facebook route: {fb_route}")
     log(f"Models: Gemini={GEMINI_MODELS} | Groq={GROQ_MODELS}")
+    if GEMINI_API_KEY and not GROQ_API_KEY:
+        log("Warning: GROQ_API_KEY is empty; LLM failover is limited to Gemini models.")
     if FB_RSS_ENABLED and not (GH_TOKEN and REPO):
         log("WARNING: FB_RSS_ENABLED is on but GH_TOKEN / GITHUB_REPOSITORY is missing.")
 
