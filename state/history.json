@@ -397,5 +397,71 @@
   "youtube_id": "fXSaLRRnbEo",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261219_122607.mp4"
+ },
+ {
+  "date": "2026-12-22",
+  "title": "the spreadsheet tab",
+  "genre": "a group chat",
+  "setting": null,
+  "format": "misread",
+  "twist": "quietly sad",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "cold_words",
+   "family": "kind",
+   "architecture": "flashback",
+   "hook": "my_name_on",
+   "ending": "reframe",
+   "voice": "reluctant",
+   "tone": "quietly sad",
+   "territory": "a group chat",
+   "gender": "male",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "a group chat",
+   "setting": null,
+   "format": "misread",
+   "twist": "quietly sad",
+   "event": "i found my name on a group chat list for a birthday present I was not invited to buy",
+   "anchor": "blue spreadsheet"
+  },
+  "slop_score": 0.0,
+  "slop_categories": {},
+  "viewer_question": "",
+  "plan": {
+   "event": "i found my name on a group chat list for a birthday present I was not invited to buy",
+   "want": "to feel included in the small group at the desk",
+   "obstacle": "they forgot to remove me before adding the new spreadsheet tab",
+   "wrong_belief": "they just hadn't gotten around to asking me yet",
+   "question": "why was my name even on the sheet",
+   "anchor_object": "blue spreadsheet",
+   "held_back": "my name was actually typed at the very bottom under the column for people who already paid",
+   "what_it_changes": "the message saying not to mention it around me meant they had already collected my share",
+   "last_line": "they bought the coffee maker with the money i sent three weeks ago"
+  },
+  "backgrounds": [
+   "tiktok_20261219_230947.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "ambience": "room",
+  "look": {
+   "grade": "curves=preset=medium_contrast",
+   "noise": null,
+   "vignette": null,
+   "flip": false
+  },
+  "line_count": 10,
+  "opener_3w": "i saw my",
+  "end_line": "they bought the coffee maker with the money i sent three weeks ago.",
+  "script_preview": "i saw my name on that blue spreadsheet yesterday. well, i didn't mean to look at first. we were all sitting by the microwave and sarah was typing fast on her phone.",
+  "script_text": "i saw my name on that blue spreadsheet yesterday well i didn't mean to look at first we were all sitting by the microwave and sarah was typing fast on her phone she goes we need to keep this quiet i thought she meant me she didn't look up when i walked past with my mug she kind of tilted the screen away from me my row had a green check next to it i didn't know yet that the check meant paid they bought the coffee maker with the money i sent three weeks ago",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "-eO4UgAKLoA",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261222_090557.mp4"
  }
 ]
