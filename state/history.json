@@ -463,5 +463,71 @@
   "youtube_id": "-eO4UgAKLoA",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261222_090557.mp4"
+ },
+ {
+  "date": "2026-12-22",
+  "title": "the microwave radiation lie",
+  "genre": "a brother or sister",
+  "setting": null,
+  "format": "small wrong",
+  "twist": "awkward",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "lie_grows",
+   "family": "slip",
+   "architecture": "two_versions",
+   "hook": "just_sent",
+   "ending": "echo",
+   "voice": "sheepish",
+   "tone": "awkward",
+   "territory": "a brother or sister",
+   "gender": "male",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "a brother or sister",
+   "setting": null,
+   "format": "small wrong",
+   "twist": "awkward",
+   "event": "i said my sister left her phone in the microwave to protect it from radiation",
+   "anchor": "lead bag"
+  },
+  "slop_score": 0.0,
+  "slop_categories": {},
+  "viewer_question": "",
+  "plan": {
+   "event": "i said my sister left her phone in the microwave to protect it from radiation",
+   "want": "to explain why her phone was smelling like burnt plastic",
+   "obstacle": "she believed me and bought a lead lined bag",
+   "wrong_belief": "she would just laugh it off as a joke",
+   "question": "why did she spend money on that",
+   "anchor_object": "lead bag",
+   "held_back": "i actually put it there to melt a gummy worm",
+   "what_it_changes": "the whole safety lecture she gave me about microwave physics",
+   "last_line": "now she wants me to microwave her new lead bag"
+  },
+  "backgrounds": [
+   "tiktok_20261219_230840.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-AndrewNeural",
+  "ambience": "off",
+  "look": {
+   "grade": "eq=contrast=1.05:brightness=0.02:saturation=1.15:gamma=0.96",
+   "noise": "noise=alls=5:allf=t+u",
+   "vignette": "vignette=PI/6",
+   "flip": true
+  },
+  "line_count": 12,
+  "opener_3w": "her phone is",
+  "end_line": "now she wants me to microwave her new lead bag",
+  "script_preview": "her phone is still smelling like hot plastic because of radiation she just stared at the counter with the lead bag right beside her cup of tea i was just trying to dodge questions about why the case looked completely melted at the corners",
+  "script_text": "her phone is still smelling like hot plastic because of radiation she just stared at the counter with the lead bag right beside her cup of tea i was just trying to dodge questions about why the case looked completely melted at the corners she goes what radiation i said the invisible kind then she started taking serious notes on her notepad about household safety measures i'm like don't worry about it she goes no it makes sense next day she shows me this heavy mail order pouch she bought online i couldn't even look at the receipt sitting on the kitchen table she goes it was expensive now she wants me to microwave her new lead bag",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "_HD2d8iMV10",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261222_165219.mp4"
  }
 ]
