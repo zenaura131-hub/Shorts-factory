@@ -529,5 +529,75 @@
   "youtube_id": "_HD2d8iMV10",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261222_165219.mp4"
+ },
+ {
+  "date": "2026-12-23",
+  "title": "the bakery lie that went too far",
+  "genre": "food",
+  "setting": null,
+  "format": "escalating",
+  "twist": "funny",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "snowball_name",
+   "family": "snowball",
+   "architecture": "straight",
+   "hook": "banned",
+   "ending": "invitation",
+   "voice": "amused",
+   "tone": "funny",
+   "territory": "food",
+   "gender": "female",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "food",
+   "setting": null,
+   "format": "escalating",
+   "twist": "funny",
+   "event": "i let a baker think my name is barnaby",
+   "anchor": "name tag"
+  },
+  "slop_score": 1.0,
+  "slop_categories": {
+   "poetic": [
+    10
+   ]
+  },
+  "viewer_question": "",
+  "plan": {
+   "event": "i let a baker think my name is barnaby",
+   "want": "just one pastry without a conversation",
+   "obstacle": "the cute guy behind the counter misheard me once",
+   "wrong_belief": "he would forget by my next visit",
+   "question": "why did she not just say her real name",
+   "anchor_object": "name tag",
+   "held_back": "i have my actual name tattooed on my wrist",
+   "what_it_changes": "every time he read my wrist to hand me change",
+   "last_line": "do i move or just change my name legally"
+  },
+  "backgrounds": [
+   "tiktok_20261219_230857.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-AvaNeural",
+  "ambience": "rain",
+  "look": {
+   "grade": "colorchannelmixer=rr=0.95:gg=0.98:bb=1.08",
+   "noise": null,
+   "vignette": null,
+   "flip": true
+  },
+  "line_count": 12,
+  "opener_3w": "i have answered",
+  "end_line": "do i move across town or just change my name legally",
+  "script_preview": "i have answered to barnaby for three months straight now this cute guy with a silver name tag runs the corner bakery near my work he misheard my coffee order and called me barnaby",
+  "script_text": "i have answered to barnaby for three months straight now this cute guy with a silver name tag runs the corner bakery near my work he misheard my coffee order and called me barnaby i didn't correct him because there was a huge line behind me he goes you want your usual barnaby i'm like yeah thanks then he started writing it on every pastry bag with a thick black marker every single time i went back the little lie just grew taller i figured he would quit soon or notice my credit card he handed me a giant loaf today and whispered enjoy your day barnaby my actual name is tattooed right on my wrist where he always hands me my change do i move across town or just change my name legally",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "eNaH2LgPecE",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261223_085325.mp4"
  }
 ]
