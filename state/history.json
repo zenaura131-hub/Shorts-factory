@@ -599,5 +599,71 @@
   "youtube_id": "eNaH2LgPecE",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261223_085325.mp4"
+ },
+ {
+  "date": "2026-12-23",
+  "title": "the cast list meant for someone else",
+  "genre": "school",
+  "setting": null,
+  "format": "found out",
+  "twist": "it stings",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "wrong_object",
+   "family": "gap",
+   "architecture": "three_times",
+   "hook": "never_did",
+   "ending": "acceptance",
+   "voice": "annoyed",
+   "tone": "it stings",
+   "territory": "school",
+   "gender": "female",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "school",
+   "setting": null,
+   "format": "found out",
+   "twist": "it stings",
+   "event": "a misaddressed group chat list for a school play cast party showed me listed under the cooks instead of the cast",
+   "anchor": "paper cup"
+  },
+  "slop_score": 0.0,
+  "slop_categories": {},
+  "viewer_question": "did she send it on purpose or by pure accident?",
+  "plan": {
+   "event": "a misaddressed group chat list for a school play cast party showed me listed under the cooks instead of the cast",
+   "want": "to be part of the main group",
+   "obstacle": "the cast list document reached my phone by accident",
+   "wrong_belief": "i thought i was still up for the lead role",
+   "question": "why did they send me the food assignments instead of the rehearsal schedule",
+   "anchor_object": "paper cup",
+   "held_back": "the director asked me to bring extra ice",
+   "what_it_changes": "every time she smiled at my lines",
+   "last_line": "i rinsed the paper cup and put it in the bin"
+  },
+  "backgrounds": [
+   "tiktok_20261219_230956.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-AvaMultilingualNeural",
+  "ambience": "wind",
+  "look": {
+   "grade": "eq=contrast=1.05:brightness=0.02:saturation=1.15:gamma=0.96",
+   "noise": null,
+   "vignette": null,
+   "flip": false
+  },
+  "line_count": 13,
+  "opener_3w": "she never texts",
+  "end_line": "i rinsed the paper cup and put it in the bin.",
+  "script_preview": "she never texts past ten, but she just did three times. my phone buzzed against the paper cup on my desk during study hall. i thought it was just the cast list update for the spring play.",
+  "script_text": "she never texts past ten but she just did three times my phone buzzed against the paper cup on my desk during study hall i thought it was just the cast list update for the spring play she goes look at the second pdf i opened the file right there in the back row my name was at the very bottom under the kitchen crew not the lead role i kept scrolling up to find my real part at the top there was no other list she sent the whole thing to me by total mistake i'm like why me she wanted me to bring three bags of ice for the party i rinsed the paper cup and put it in the bin",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "VKDGmK9O_O4",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261223_164119.mp4"
  }
 ]
