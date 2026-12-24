@@ -665,5 +665,71 @@
   "youtube_id": "VKDGmK9O_O4",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261223_164119.mp4"
+ },
+ {
+  "date": "2026-12-24",
+  "title": "The Thanksgiving Turkey Defrosting Disaster",
+  "genre": "a birthday or holiday",
+  "setting": null,
+  "format": "escalating",
+  "twist": "awkward",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "status_flip",
+   "family": "slip",
+   "architecture": "reverse",
+   "hook": "still_thinks",
+   "ending": "reframe",
+   "voice": "reluctant",
+   "tone": "awkward",
+   "territory": "a birthday or holiday",
+   "gender": "female",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "a birthday or holiday",
+   "setting": null,
+   "format": "escalating",
+   "twist": "awkward",
+   "event": "I tried to carve the Thanksgiving turkey and ended up wearing most of it on my sweater.",
+   "anchor": "electric knife"
+  },
+  "slop_score": 0.0,
+  "slop_categories": {},
+  "viewer_question": "Did she check the freezer earlier or just guess?",
+  "plan": {
+   "event": "I tried to carve the Thanksgiving turkey and ended up wearing most of it on my sweater.",
+   "want": "to show off my carving skills",
+   "obstacle": "a completely frozen center",
+   "wrong_belief": "that letting it sit on the counter was enough",
+   "question": "how did the bird stay frozen?",
+   "anchor_object": "electric knife",
+   "held_back": "I left it in the deep freezer for three days by mistake.",
+   "what_it_changes": "the part about how long it thawed",
+   "last_line": "it was still in the ice chest."
+  },
+  "backgrounds": [
+   "tiktok_20261223_232602_fbe5f7.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-AvaNeural",
+  "ambience": "room",
+  "look": {
+   "grade": "eq=contrast=1.08:brightness=-0.01:saturation=0.90:gamma=1.05",
+   "noise": "noise=alls=5:allf=t+u",
+   "vignette": "vignette=PI/6",
+   "flip": false
+  },
+  "line_count": 12,
+  "opener_3w": "uncle dave was",
+  "end_line": "it was still in the ice chest.",
+  "script_preview": "uncle dave was holding the platter near the electric knife and i told him to move. i said you are holding it wrong, dave, because of the stupid angle. i said my way is faster.",
+  "script_text": "uncle dave was holding the platter near the electric knife and i told him to move i said you are holding it wrong dave because of the stupid angle i said my way is faster he just stood there blinking while i reached for the bird with both hands i told him to move his thumb before grease got on his nice shirt i was so sure i knew better then the blade skipped right off the skin like it hit actual concrete i pressed harder because i didn't want him laughing at my carving technique the whole thing slid off the board and landed square in my lap uncle dave goes need a hammer i grabbed the electric knife cord to unplug it it was still in the ice chest",
+  "distinctiveness": {
+   "max_4g_overlap": 0.004,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "vnrVt0xjFZc",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261224_085838.mp4"
  }
 ]
