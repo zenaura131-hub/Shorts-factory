@@ -731,5 +731,71 @@
   "youtube_id": "vnrVt0xjFZc",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261224_085838.mp4"
+ },
+ {
+  "date": "2026-12-25",
+  "title": "the twenty dollar wool coat",
+  "genre": "money between people",
+  "setting": null,
+  "format": "quiet kindness",
+  "twist": "warm",
+  "perspective": "telling what happened to someo",
+  "dna": {
+   "formula": "forgot_i_gave",
+   "family": "kind",
+   "architecture": "flashback",
+   "hook": "one_favour",
+   "ending": "echo",
+   "voice": "soft",
+   "tone": "warm",
+   "territory": "money between people",
+   "gender": "male",
+   "perspective": "telling what happened to someone you know, as you saw it (I was there)",
+   "genre": "money between people",
+   "setting": null,
+   "format": "quiet kindness",
+   "twist": "warm",
+   "event": "a twenty dollar bill left in a borrowed coat came back four months later as a movie ticket",
+   "anchor": "wool coat"
+  },
+  "slop_score": 0.0,
+  "slop_categories": {},
+  "viewer_question": "",
+  "plan": {
+   "event": "a twenty dollar bill left in a borrowed coat came back four months later as a movie ticket",
+   "want": "to return the heavy wool coat without making things awkward about money",
+   "obstacle": "she wouldn't take the coat back until I took the receipt",
+   "wrong_belief": "I thought she was just being polite about the dry cleaning",
+   "question": "why did she keep the bill hidden so long",
+   "anchor_object": "wool coat",
+   "held_back": "I forgot the twenty was in the pocket when I lent it",
+   "what_it_changes": "her insisting on paying for the popcorn",
+   "last_line": "keep the twenty"
+  },
+  "backgrounds": [
+   "tiktok_20261223_232636_ced80f.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-AndrewNeural",
+  "ambience": "rain",
+  "look": {
+   "grade": null,
+   "noise": "noise=alls=5:allf=t+u",
+   "vignette": null,
+   "flip": true
+  },
+  "line_count": 9,
+  "opener_3w": "you got twenty",
+  "end_line": "keep the twenty.",
+  "script_preview": "you got twenty minutes to hear about the worst possible movie date ever. i left my heavy wool coat on her chair back in october and didn't think much of it. she didn't give it back for months.",
+  "script_text": "you got twenty minutes to hear about the worst possible movie date ever i left my heavy wool coat on her chair back in october and didn't think much of it she didn't give it back for months she mailed it back dry cleaned with the ticket stub tucked right inside the lapel then she texts me tonight asking if i still have the change from last fall i didn't know what to say i checked that pocket three times before handing her the coat there was a folded twenty inside when i lent it that i completely forgot about keep the twenty",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "4W0LjL7Lvf8",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261225_090932.mp4"
  }
 ]
