@@ -797,5 +797,75 @@
   "youtube_id": "4W0LjL7Lvf8",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261225_090932.mp4"
+ },
+ {
+  "date": "2026-12-25",
+  "title": "the gutter praise",
+  "genre": "family at home",
+  "setting": null,
+  "format": "unfair",
+  "twist": "it stings",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "stolen_credit",
+   "family": "unsaid",
+   "architecture": "straight",
+   "hook": "mid_action",
+   "ending": "admission",
+   "voice": "reluctant",
+   "tone": "it stings",
+   "territory": "family at home",
+   "gender": "female",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "family at home",
+   "setting": null,
+   "format": "unfair",
+   "twist": "it stings",
+   "event": "my mother thanked my sister for cleaning the gutters while i sat right there",
+   "anchor": "pruning shears"
+  },
+  "slop_score": 0.5,
+  "slop_categories": {
+   "stiff": [
+    9
+   ]
+  },
+  "viewer_question": "did she stay silent out of kindness or resentment?",
+  "plan": {
+   "event": "my mother thanked my sister for cleaning the gutters while i sat right there",
+   "want": "to be seen as helpful",
+   "obstacle": "my mother assumed my sister did the chore",
+   "wrong_belief": "if i stayed quiet it would sort itself out",
+   "question": "why didn't you just say something",
+   "anchor_object": "pruning shears",
+   "held_back": "i did the gutters yesterday",
+   "what_it_changes": "my sister wasn't even home yesterday",
+   "last_line": "i just took the shears and went back outside"
+  },
+  "backgrounds": [
+   "tiktok_20261223_232622_14fb04.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-AvaMultilingualNeural",
+  "ambience": "off",
+  "look": {
+   "grade": "curves=preset=lighter",
+   "noise": "noise=alls=5:allf=t+u",
+   "vignette": "vignette=PI/6",
+   "flip": true
+  },
+  "line_count": 10,
+  "opener_3w": "she handed my",
+  "end_line": "i just took the shears and went back outside.",
+  "script_preview": "she handed my sister the pruning shears for doing the gutters. we were sitting right there on the back porch after lunch. mom looked up and said thank god someone finally cleared those leaves.",
+  "script_text": "she handed my sister the pruning shears for doing the gutters we were sitting right there on the back porch after lunch mom looked up and said thank god someone finally cleared those leaves my sister just smiled and nodded instead of correcting her right away i figured my sister wanted the quick praise so i let it slide i thought staying quiet would keep the peace between everyone at the table mom went on about how hardworking my sister always is around the house i did the gutters yesterday morning my sister was not even home yesterday i just took the shears and went back outside",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "82oQS7qoBBA",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261225_163849.mp4"
  }
 ]
