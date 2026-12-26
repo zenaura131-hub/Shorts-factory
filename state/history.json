@@ -933,5 +933,71 @@
   "youtube_id": "T7QqaVBwGfE",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261226_084605.mp4"
+ },
+ {
+  "date": "2026-12-26",
+  "title": "the napkin stack",
+  "genre": "dating between adults",
+  "setting": null,
+  "format": "escalating",
+  "twist": "petty and a bit funny",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "tiny_cause",
+   "family": "gap",
+   "architecture": "three_times",
+   "hook": "bad_count",
+   "ending": "reframe",
+   "voice": "deadpan",
+   "tone": "petty and a bit funny",
+   "territory": "dating between adults",
+   "gender": "female",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "dating between adults",
+   "setting": null,
+   "format": "escalating",
+   "twist": "petty and a bit funny",
+   "event": "a date kept bringing me tiny napkins because of a pen",
+   "anchor": "blue pen"
+  },
+  "slop_score": 0.0,
+  "slop_categories": {},
+  "viewer_question": "should she have checked the mirror earlier?",
+  "plan": {
+   "event": "a date kept bringing me tiny napkins because of a pen",
+   "want": "to have a nice dinner",
+   "obstacle": "my date kept handing me squares of paper",
+   "wrong_belief": "i thought he had a slight cold",
+   "question": "why did he keep giving her napkins",
+   "anchor_object": "blue pen",
+   "held_back": "i had ink all over my forehead",
+   "what_it_changes": "the napkins weren't for his nose",
+   "last_line": "he used three more napkins."
+  },
+  "backgrounds": [
+   "tiktok_20261226_115506_d05c28.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-EmmaMultilingualNeural",
+  "ambience": "off",
+  "look": {
+   "grade": "curves=preset=lighter",
+   "noise": null,
+   "vignette": "vignette=PI/6",
+   "flip": false
+  },
+  "line_count": 12,
+  "opener_3w": "four napkins arrived",
+  "end_line": "he used three more napkins.",
+  "script_preview": "four napkins arrived before the soup even cooled down. it happened three times during the meal, which made things weird. we sat down by the window, and he dropped a square napkin right in my water glass.",
+  "script_text": "four napkins arrived before the soup even cooled down it happened three times during the meal which made things weird we sat down by the window and he dropped a square napkin right in my water glass he goes here and slides another blue paper across the wood i'm like keep it because my hands were clean then the salad came and he shoved a whole stack under my bread plate i'm like what are you doing and he just tapped his own cheek i thought he had a cold or something by dessert every surface had a napkin on it even my lap he kept reaching into his coat like he had a whole box of them i had leaked half a blue pen onto my skin he used three more napkins",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "cl1mF6JrF2s",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261226_154447.mp4"
  }
 ]
