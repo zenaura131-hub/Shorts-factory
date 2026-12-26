@@ -867,5 +867,71 @@
   "youtube_id": "82oQS7qoBBA",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261225_163849.mp4"
+ },
+ {
+  "date": "2026-12-26",
+  "title": "the commuter hat rescue",
+  "genre": "a commute",
+  "setting": null,
+  "format": "help backfired",
+  "twist": "funny",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "help_backfire",
+   "family": "slip",
+   "architecture": "cold_open",
+   "hook": "nearly_lost",
+   "ending": "invitation",
+   "voice": "amused",
+   "tone": "funny",
+   "territory": "a commute",
+   "gender": "male",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "a commute",
+   "setting": null,
+   "format": "help backfired",
+   "twist": "funny",
+   "event": "i swept a fallen leaf off a stranger's hat and triggered his hairpiece to detach completely",
+   "anchor": "wool cap"
+  },
+  "slop_score": 0.0,
+  "slop_categories": {},
+  "viewer_question": "",
+  "plan": {
+   "event": "i swept a fallen leaf off a stranger's hat and triggered his hairpiece to detach completely",
+   "want": "to be helpful on the morning bus",
+   "obstacle": "an aggressive gust of wind and a delicate velcro strip",
+   "wrong_belief": "that it was just an autumn leaf caught in his wool cap",
+   "question": "what was on his hat?",
+   "anchor_object": "wool cap",
+   "held_back": "i had a tube of superglue in my grocery bag",
+   "what_it_changes": "why i reached out my hand so fast",
+   "last_line": "do i hand it back or kick it under the seat"
+  },
+  "backgrounds": [
+   "tiktok_20261223_232636_ced80f.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-BrianMultilingualNeural",
+  "ambience": "room",
+  "look": {
+   "grade": "curves=preset=medium_contrast",
+   "noise": null,
+   "vignette": null,
+   "flip": true
+  },
+  "line_count": 10,
+  "opener_3w": "his whole scalp",
+  "end_line": "do i hand it back or just kick it under the seat",
+  "script_preview": "his whole scalp was sitting in my bare palm before either of us moved an inch the morning bus was jammed this guy wearing a wool cap stood right in front of my seat",
+  "script_text": "his whole scalp was sitting in my bare palm before either of us moved an inch the morning bus was jammed this guy wearing a wool cap stood right in front of my seat i saw something brown stuck to the side of his wool cap i figured i would just flick it off before he noticed i reached up without asking anyone anything and grabbed the brown thing the whole thing came right off his head like a jar lid my grocery bag was wide open on the floor resting right inside was a brand new tube of industrial superglue do i hand it back or just kick it under the seat",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "T7QqaVBwGfE",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261226_084605.mp4"
  }
 ]
