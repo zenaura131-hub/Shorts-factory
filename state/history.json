@@ -1065,5 +1065,75 @@
   "youtube_id": "VC67LEdjTS4",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261227_085758.mp4"
+ },
+ {
+  "date": "2026-12-27",
+  "title": "the spare key in the blue sedan",
+  "genre": "a first job",
+  "setting": null,
+  "format": "finally said",
+  "twist": "quietly sad",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "loaded_favour",
+   "family": "unsaid",
+   "architecture": "found_message",
+   "hook": "family_rule",
+   "ending": "admission",
+   "voice": "soft",
+   "tone": "quietly sad",
+   "territory": "a first job",
+   "gender": "female",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "a first job",
+   "setting": null,
+   "format": "finally said",
+   "twist": "quietly sad",
+   "event": "my manager asked me to take the spare key to her car in the employee lot",
+   "anchor": "coffee cup"
+  },
+  "slop_score": 0.5,
+  "slop_categories": {
+   "stiff": [
+    11
+   ]
+  },
+  "viewer_question": "was the manager right to leave her sleeping daughter in the car?",
+  "plan": {
+   "event": "my manager asked me to take the spare key to her car in the employee lot",
+   "want": "to finish my closing shift without any extra tasks",
+   "obstacle": "the key was not in the lockbox where she said it would be",
+   "wrong_belief": "that she simply forgot which hook she hung it on",
+   "question": "where was the key actually hiding?",
+   "anchor_object": "coffee cup",
+   "held_back": "her daughter had been sleeping in the backseat all morning",
+   "what_it_changes": "why she kept checking the parking lot through the drive thru window",
+   "last_line": "she was just waiting for the fever to break"
+  },
+  "backgrounds": [
+   "tiktok_20261226_115230_aa9530.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-EmmaMultilingualNeural",
+  "ambience": "off",
+  "look": {
+   "grade": "eq=contrast=1.05:brightness=0.02:saturation=1.15:gamma=0.96",
+   "noise": null,
+   "vignette": null,
+   "flip": false
+  },
+  "line_count": 12,
+  "opener_3w": "employees must never",
+  "end_line": "she was just waiting for the fever to break.",
+  "script_preview": "employees must never touch personal keys during shifts. my manager left a plastic coffee cup on the counter with a sticky note. she goes take the spare key from the visor.",
+  "script_text": "employees must never touch personal keys during shifts my manager left a plastic coffee cup on the counter with a sticky note she goes take the spare key from the visor i'm like which car it was right there on the blue sedan parked out back near the dumpsters i thought she locked herself out again like last tuesday she always loses things near the fryers i grabbed my jacket and walked out to the lot in the cold rain i reached up past the sun visor and pulled the metal ring i saw the scrawled part of the note at the very bottom beneath the coffee cup ring she wrote do not wake her up she was just waiting for the fever to break",
+  "distinctiveness": {
+   "max_4g_overlap": 0.004,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "YHLJ1GYMeSI",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261227_161432.mp4"
  }
 ]
