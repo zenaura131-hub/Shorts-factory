@@ -999,5 +999,71 @@
   "youtube_id": "cl1mF6JrF2s",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261226_154447.mp4"
+ },
+ {
+  "date": "2026-12-27",
+  "title": "the background pregnancy test in our group photo",
+  "genre": "a friend group",
+  "setting": null,
+  "format": "found out",
+  "twist": "awkward",
+  "perspective": "telling what happened to someo",
+  "dna": {
+   "formula": "background_photo",
+   "family": "snowball",
+   "architecture": "reverse",
+   "hook": "wrong_name",
+   "ending": "echo",
+   "voice": "sheepish",
+   "tone": "awkward",
+   "territory": "a friend group",
+   "gender": "female",
+   "perspective": "telling what happened to someone you know, as you saw it (I was there)",
+   "genre": "a friend group",
+   "setting": null,
+   "format": "found out",
+   "twist": "awkward",
+   "event": "a posted group photo showed a pregnancy test box in the background trash can",
+   "anchor": "trash can"
+  },
+  "slop_score": 0.0,
+  "slop_categories": {},
+  "viewer_question": "",
+  "plan": {
+   "event": "a posted group photo showed a pregnancy test box in the background trash can",
+   "want": "to show off our new boots online",
+   "obstacle": "the bathroom door wouldn't stay shut",
+   "wrong_belief": "everyone would look at our outfits",
+   "question": "why did you post it then",
+   "anchor_object": "trash can",
+   "held_back": "it wasn't mine and i knew whose it was",
+   "what_it_changes": "why i tried to block it with my leg",
+   "last_line": "just empty the trash can"
+  },
+  "backgrounds": [
+   "tiktok_20261226_114937_df0774.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-AvaNeural",
+  "ambience": "room",
+  "look": {
+   "grade": "colorchannelmixer=rr=0.95:gg=0.98:bb=1.08",
+   "noise": null,
+   "vignette": "vignette=PI/6",
+   "flip": false
+  },
+  "line_count": 12,
+  "opener_3w": "everyone keeps asking",
+  "end_line": "just empty the trash can.",
+  "script_preview": "everyone keeps asking whose test is sitting right there in that photo. my phone has like forty notifications and i honestly just hate it. claire goes to me are you okay and i can't even look.",
+  "script_text": "everyone keeps asking whose test is sitting right there in that photo my phone has like forty notifications and i honestly just hate it claire goes to me are you okay and i can't even look we just wanted a quick outfit shot by the sink i didn't even notice the box behind the open trash can the latch on the door was totally broken off maya came out and left it wide open while we posed i posted it because our hair looked good together i was like look at these boots nobody looked at the boots at all they all zoomed straight in on the corner just empty the trash can",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "VC67LEdjTS4",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261227_085758.mp4"
  }
 ]
