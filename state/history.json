@@ -1205,5 +1205,81 @@
   "youtube_id": "tSLwrYTqveI",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261228_095555.mp4"
+ },
+ {
+  "date": "2026-12-28",
+  "title": "the holiday hat incident",
+  "genre": "a birthday or holiday",
+  "setting": null,
+  "format": "small wrong",
+  "twist": "awkward",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "two_stories",
+   "family": "snowball",
+   "architecture": "cold_open",
+   "hook": "banned",
+   "ending": "echo",
+   "voice": "reluctant",
+   "tone": "awkward",
+   "territory": "a birthday or holiday",
+   "gender": "female",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "a birthday or holiday",
+   "setting": null,
+   "format": "small wrong",
+   "twist": "awkward",
+   "event": "i swept a fallen leaf off a stranger's hat and triggered his",
+   "anchor": "green wool"
+  },
+  "slop_score": 0.5,
+  "slop_categories": {
+   "stiff": [
+    8
+   ]
+  },
+  "viewer_question": "did she know it was a pet or was she just trying to help?",
+  "plan": {
+   "event": "i swept a fallen leaf off a stranger's hat and triggered his",
+   "want": "to be helpful at the holiday market",
+   "obstacle": "the leaf was his pet mantis",
+   "wrong_belief": "that people like clean hats",
+   "question": "why is the stranger screaming?",
+   "anchor_object": "green wool",
+   "held_back": "the insect was wearing a tiny sweater",
+   "what_it_changes": "why he had kept his hand on the brim the whole time",
+   "last_line": "now the green wool is back in my coat pocket"
+  },
+  "backgrounds": [
+   "tiktok_20261226_115320_791401.mp4",
+   "tiktok_20261226_115654_f78fdb.mp4"
+  ],
+  "clip_pairs": [
+   [
+    "tiktok_20261226_115320_791401.mp4",
+    "tiktok_20261226_115654_f78fdb.mp4"
+   ]
+  ],
+  "voice": "en-US-AvaMultilingualNeural",
+  "ambience": "off",
+  "look": {
+   "grade": null,
+   "noise": null,
+   "vignette": null,
+   "flip": false
+  },
+  "line_count": 12,
+  "opener_3w": "he is screaming",
+  "end_line": "now the green wool is back in my coat pocket",
+  "script_preview": "he is screaming at my face over some green wool we were both looking at the christmas candles when a brown thing landed right there i just wanted to help him out because everyone stares at holiday markets",
+  "script_text": "he is screaming at my face over some green wool we were both looking at the christmas candles when a brown thing landed right there i just wanted to help him out because everyone stares at holiday markets so i raised my hand up slow like nothing was weird he goes don't i thought he meant my glove was too rough for his cap i'm like it's just a dead thing you've got stuff on you he grabs the brim with both hands like i am stealing his wallet then i flicked my wrist and the whole thing jumped onto my own sleeve right near my coffee it was wearing a tiny red sweater with sleeves matching his scarf now the green wool is back in my coat pocket",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "opciB2_faIM",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261228_200529.mp4"
  }
 ]
