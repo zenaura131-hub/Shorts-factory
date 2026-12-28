@@ -1135,5 +1135,75 @@
   "youtube_id": "YHLJ1GYMeSI",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261227_161432.mp4"
+ },
+ {
+  "date": "2026-12-28",
+  "title": "the microwave phone incident",
+  "genre": "school",
+  "setting": null,
+  "format": "unfair",
+  "twist": "funny",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "wrong_number",
+   "family": "gap",
+   "architecture": "straight",
+   "hook": "not_mine",
+   "ending": "acceptance",
+   "voice": "amused",
+   "tone": "funny",
+   "territory": "school",
+   "gender": "male",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "school",
+   "setting": null,
+   "format": "unfair",
+   "twist": "funny",
+   "event": "i said my sister left her phone in the microwave to protect",
+   "anchor": "phone"
+  },
+  "slop_score": 0.5,
+  "slop_categories": {
+   "stiff": [
+    7
+   ]
+  },
+  "viewer_question": "",
+  "plan": {
+   "event": "i said my sister left her phone in the microwave to protect",
+   "want": "to explain a strange smell in the kitchen and avoid trouble",
+   "obstacle": "my sister did not actually put her phone there at all",
+   "wrong_belief": "that she was hiding it from our parents to keep it safe",
+   "question": "whose phone was in the microwave",
+   "anchor_object": "phone",
+   "held_back": "mom put her own phone in there to melt frozen butter",
+   "what_it_changes": "why the phone was buzzing with muffled kitchen timer rings instead of a call",
+   "last_line": "i turn the radio up"
+  },
+  "backgrounds": [
+   "tiktok_20261226_115226_fa25fd.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-BrianMultilingualNeural",
+  "ambience": "room",
+  "look": {
+   "grade": "eq=contrast=1.08:brightness=-0.01:saturation=0.90:gamma=1.05",
+   "noise": null,
+   "vignette": "vignette=PI/6",
+   "flip": true
+  },
+  "line_count": 10,
+  "opener_3w": "my own phone",
+  "end_line": "i turn the radio up",
+  "script_preview": "my own phone was sitting right beside the butter dish on the counter we were sitting in english class when mrs davis asked about the strange smell i told her my sister hid her phone in the microwave to protect it",
+  "script_text": "my own phone was sitting right beside the butter dish on the counter we were sitting in english class when mrs davis asked about the strange smell i told her my sister hid her phone in the microwave to protect it because she thought dad would check her search history on the family plan so i tried to get it out before it started smoking during third period mrs davis goes whose phone smells like toast and looks right at my desk i'm like it is not even mine everyone turned around when the muffled buzzing started coming from the teacher lounge it was actually my mother's phone she left in there to soften up some butter i turn the radio up",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "tSLwrYTqveI",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261228_095555.mp4"
  }
 ]
