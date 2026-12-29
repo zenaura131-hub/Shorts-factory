@@ -1281,5 +1281,71 @@
   "youtube_id": "opciB2_faIM",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261228_200529.mp4"
+ },
+ {
+  "date": "2026-12-29",
+  "title": "the wrong chat window",
+  "genre": "a group chat",
+  "setting": null,
+  "format": "small wrong",
+  "twist": "awkward",
+  "perspective": "telling what happened to someo",
+  "dna": {
+   "formula": "sent_wrong",
+   "family": "slip",
+   "architecture": "two_versions",
+   "hook": "just_sent",
+   "ending": "invitation",
+   "voice": "deadpan",
+   "tone": "awkward",
+   "territory": "a group chat",
+   "gender": "male",
+   "perspective": "telling what happened to someone you know, as you saw it (I was there)",
+   "genre": "a group chat",
+   "setting": null,
+   "format": "small wrong",
+   "twist": "awkward",
+   "event": "i sent a text calling the boss boring to the staff chat by mistake",
+   "anchor": "coffee mug"
+  },
+  "slop_score": 0.0,
+  "slop_categories": {},
+  "viewer_question": "",
+  "plan": {
+   "event": "i sent a text calling the boss boring to the staff chat by mistake",
+   "want": "to vent about the long meeting to my brother",
+   "obstacle": "i used the work app instead of the personal one",
+   "wrong_belief": "i thought i was typing in our private thread",
+   "question": "who saw it first",
+   "anchor_object": "coffee mug",
+   "held_back": "i had used the boss's coffee mug this morning",
+   "what_it_changes": "the later reply about borrowing things means something else",
+   "last_line": "should i delete the app or just quit now"
+  },
+  "backgrounds": [
+   "snaptik_7717212062677552391_hd.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-BrianMultilingualNeural",
+  "ambience": "wind",
+  "look": {
+   "grade": "eq=contrast=1.05:brightness=0.02:saturation=1.15:gamma=0.96",
+   "noise": "noise=alls=5:allf=t+u",
+   "vignette": null,
+   "flip": true
+  },
+  "line_count": 8,
+  "opener_3w": "i sent a",
+  "end_line": "should i delete the app or just quit now",
+  "script_preview": "i sent a text calling the boss boring to the staff chat. i was holding my coffee mug and typing fast under the desk while greg kept talking. i meant to send it to you because you said you were bored too.",
+  "script_text": "i sent a text calling the boss boring to the staff chat i was holding my coffee mug and typing fast under the desk while greg kept talking i meant to send it to you because you said you were bored too my phone made that little chime and three green dots popped up right away sarah goes who is this about and then greg just typed a question mark i stared at the screen and my coffee mug slipped and rattled on the tray i had washed his actual mug in the break room five minutes before i typed it should i delete the app or just quit now",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "73_kcgO0kdI",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261229_094410.mp4"
  }
 ]
