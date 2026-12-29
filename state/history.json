@@ -1347,5 +1347,77 @@
   "youtube_id": "73_kcgO0kdI",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261229_094410.mp4"
+ },
+ {
+  "date": "2026-12-29",
+  "title": "the mug on the lower shelf",
+  "genre": "a roommate",
+  "setting": null,
+  "format": "finally said",
+  "twist": "it stings",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "unspoken_rule",
+   "family": "unsaid",
+   "architecture": "found_message",
+   "hook": "one_favour",
+   "ending": "admission",
+   "voice": "annoyed",
+   "tone": "it stings",
+   "territory": "a roommate",
+   "gender": "female",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "a roommate",
+   "setting": null,
+   "format": "finally said",
+   "twist": "it stings",
+   "event": "my roommate returned my ceramic mug with a chip",
+   "anchor": "ceramic mug"
+  },
+  "slop_score": 1.5,
+  "slop_categories": {
+   "stiff": [
+    5,
+    9,
+    12
+   ]
+  },
+  "viewer_question": "",
+  "plan": {
+   "event": "my roommate returned my ceramic mug with a chip",
+   "want": "to keep the kitchen quiet",
+   "obstacle": "she left it on the wrong shelf",
+   "wrong_belief": "she just forgot where things go",
+   "question": "why is the mug on that shelf",
+   "anchor_object": "ceramic mug",
+   "held_back": "she bought it for me three years ago",
+   "what_it_changes": "the chip wasn't an accident",
+   "last_line": "i am hard to live with"
+  },
+  "backgrounds": [
+   "tiktok_20261219_230857.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-AvaNeural",
+  "ambience": "off",
+  "look": {
+   "grade": "curves=preset=medium_contrast",
+   "noise": "noise=alls=5:allf=t+u",
+   "vignette": null,
+   "flip": false
+  },
+  "line_count": 12,
+  "opener_3w": "can you believe",
+  "end_line": "i am hard to live with",
+  "script_preview": "can you believe she moved my ceramic mug she put it right down on the low shelf she left a little yellow sticky note on the counter",
+  "script_text": "can you believe she moved my ceramic mug she put it right down on the low shelf she left a little yellow sticky note on the counter it said your mug is safe down here now she thinks i am too clumsy in the mornings my friend goes she probably just wanted it handy i'm like no she always watches how i stack the plates i put it straight back on the top rack i did not leave a note back for her then i saw the tiny crack right near the handle she bought this ceramic mug for my birthday i am hard to live with",
+  "distinctiveness": {
+   "max_4g_overlap": 0.0,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "sBIqtyQwE8Y",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261229_172010.mp4"
  }
 ]
