@@ -1485,5 +1485,75 @@
   "youtube_id": "e2BQNbNxs1U",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261230_092826.mp4"
+ },
+ {
+  "date": "2026-12-30",
+  "title": "the shelf photo",
+  "genre": "dating between adults",
+  "setting": null,
+  "format": "escalating",
+  "twist": "awkward",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "snowball_name",
+   "family": "snowball",
+   "architecture": "straight",
+   "hook": "still_thinks",
+   "ending": "invitation",
+   "voice": "reluctant",
+   "tone": "awkward",
+   "territory": "dating between adults",
+   "gender": "female",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "dating between adults",
+   "setting": null,
+   "format": "escalating",
+   "twist": "awkward",
+   "event": "a posted group photo showed a pregnancy test box in the back",
+   "anchor": "shoe box"
+  },
+  "slop_score": 0.5,
+  "slop_categories": {
+   "stiff": [
+    7
+   ]
+  },
+  "viewer_question": "",
+  "plan": {
+   "event": "a posted group photo showed a pregnancy test box in the back",
+   "want": "to look helpful in my new relationship",
+   "obstacle": "a stray piece of packaging",
+   "wrong_belief": "that people leave random trash in their hall closets",
+   "question": "whose test was that",
+   "anchor_object": "shoe box",
+   "held_back": "he already had three kids",
+   "what_it_changes": "why he laughed when i offered to tidy the hall shelf",
+   "last_line": "do i text him back or just move towns"
+  },
+  "backgrounds": [
+   "snaptik_7712896852303056135_hd.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-AvaNeural",
+  "ambience": "off",
+  "look": {
+   "grade": "colorchannelmixer=rr=0.95:gg=0.98:bb=1.08",
+   "noise": null,
+   "vignette": null,
+   "flip": true
+  },
+  "line_count": 10,
+  "opener_3w": "i really thought",
+  "end_line": "do i text him back or just move towns",
+  "script_preview": "i really thought it was just a regular box of mints we were sitting at his kitchen island with a shoe box between us he posted that group picture from his sister's house to our chat",
+  "script_text": "i really thought it was just a regular box of mints we were sitting at his kitchen island with a shoe box between us he posted that group picture from his sister's house to our chat i spotted the little pink packaging right behind his ear in the frame i thought it was a pack of gum or maybe some stray dental floss so i mentioned it to show i notice tiny details about his life i am like look you left your floss right out in the open there he went completely quiet and looked right down at the wooden floor he goes those were his kids from the shoe box days do i text him back or just move towns",
+  "distinctiveness": {
+   "max_4g_overlap": 0.008,
+   "opener_match": false,
+   "max_end_overlap": 0.062
+  },
+  "youtube_id": "wXyHDCDUoVw",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261230_170549.mp4"
  }
 ]
