@@ -1419,5 +1419,71 @@
   "youtube_id": "sBIqtyQwE8Y",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261229_172010.mp4"
+ },
+ {
+  "date": "2026-12-30",
+  "title": "the neighbor who kept soaking my welcome mat",
+  "genre": "neighbours",
+  "setting": null,
+  "format": "misread",
+  "twist": "warm",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "cold_words",
+   "family": "kind",
+   "architecture": "three_times",
+   "hook": "quote_drop",
+   "ending": "acceptance",
+   "voice": "soft",
+   "tone": "warm",
+   "territory": "neighbours",
+   "gender": "female",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "neighbours",
+   "setting": null,
+   "format": "misread",
+   "twist": "warm",
+   "event": "my neighbor kept watering my welcome mat when I wasn't home",
+   "anchor": "rubber mat"
+  },
+  "slop_score": 0.0,
+  "slop_categories": {},
+  "viewer_question": "",
+  "plan": {
+   "event": "my neighbor kept watering my welcome mat when I wasn't home",
+   "want": "to have a normal greeting when we passed on the stairs",
+   "obstacle": "she kept leaving my rubber mat soaked through every afternoon",
+   "wrong_belief": "I thought she was trying to drive me out of the building",
+   "question": "why would someone ruin a neighbor's mat",
+   "anchor_object": "rubber mat",
+   "held_back": "the building pipes leaked rust right above my door",
+   "what_it_changes": "her soaking the mat meant she was washing the rust off before I stepped in it",
+   "last_line": "I picked up the garden hose and rinsed off the mud"
+  },
+  "backgrounds": [
+   "snaptik_7704015035512753409_hd.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-AvaMultilingualNeural",
+  "ambience": "room",
+  "look": {
+   "grade": "curves=preset=lighter",
+   "noise": null,
+   "vignette": "vignette=PI/6",
+   "flip": false
+  },
+  "line_count": 13,
+  "opener_3w": "she did it",
+  "end_line": "I picked up the garden hose and rinsed off the mud",
+  "script_preview": "she did it three times this week and I still don't get it I came home on Tuesday and my rubber mat was soaking wet I figured it was just rain or maybe a heavy mop",
+  "script_text": "she did it three times this week and i still don't get it i came home on tuesday and my rubber mat was soaking wet i figured it was just rain or maybe a heavy mop then thursday afternoon i watched her do it from the stairs she took her own watering can and poured it right on the fibers i stayed behind the corner because i didn't want a fight she didn't even look up when she set the green can down she goes you should watch where you step and then walked away i'm like why are you doing this and she just shook her head she just stared at my front door like she hated me the ceiling pipe above my porch had been leaking rusty water my rubber mat was catching all the dark stains i picked up the garden hose and rinsed off the mud",
+  "distinctiveness": {
+   "max_4g_overlap": 0.004,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "e2BQNbNxs1U",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261230_092826.mp4"
  }
 ]
