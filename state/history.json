@@ -1555,5 +1555,73 @@
   "youtube_id": "wXyHDCDUoVw",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261230_170549.mp4"
+ },
+ {
+  "date": "2026-12-31",
+  "title": "the deli counter overheard",
+  "genre": "food",
+  "setting": null,
+  "format": "found out",
+  "twist": "quietly sad",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "overheard",
+   "family": "unsaid",
+   "architecture": "cold_open",
+   "hook": "heard_name",
+   "ending": "echo",
+   "voice": "reluctant",
+   "tone": "quietly sad",
+   "territory": "food",
+   "gender": "female",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "food",
+   "setting": null,
+   "format": "found out",
+   "twist": "quietly sad",
+   "event": "Overhearing my name and the word funeral near the deli counter.",
+   "anchor": "receipt"
+  },
+  "slop_score": 0.0,
+  "slop_categories": {},
+  "viewer_question": "Did she misunderstand on purpose?",
+  "plan": {
+   "event": "Overhearing my name and the word funeral near the deli counter.",
+   "want": "To pick up lunch without incident.",
+   "obstacle": "A low murmur from people I thought were friends.",
+   "wrong_belief": "I thought they were planning a surprise for someone else.",
+   "question": "Whose funeral are they talking about?",
+   "anchor_object": "receipt",
+   "held_back": "The funeral was for our office hamster that I accidentally let escape.",
+   "what_it_changes": "The solemn tone meant mourning a rodent, not a person.",
+   "last_line": "She handed me the damp receipt and walked away."
+  },
+  "backgrounds": [
+   "snaptik_7718360772560112904_hd.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-AvaMultilingualNeural",
+  "ambience": "rain",
+  "music": null,
+  "look": {
+   "grade": null,
+   "noise": "noise=alls=5:allf=t+u",
+   "vignette": "vignette=PI/6",
+   "flip": false
+  },
+  "line_count": 10,
+  "opener_3w": "sarah won't survive",
+  "end_line": "she handed me the damp receipt and walked away.",
+  "script_preview": "sarah won't survive the funeral, i just went down for a turkey sandwich on rye. i stood by the cooler waiting for the guy to finish slicing.",
+  "script_text": "sarah won't survive the funeral i just went down for a turkey sandwich on rye i stood by the cooler waiting for the guy to finish slicing marcus and claire were right behind the glass partition i tried not to listen because people hate when you do that claire goes we need to keep it simple marcus shakes his head and says she was too small for all that then marcus said my name right before the funeral part it was about the office hamster i let loose near the printer she handed me the damp receipt and walked away",
+  "distinctiveness": {
+   "max_4g_overlap": 0.011,
+   "opener_match": false,
+   "max_end_overlap": 0.0
+  },
+  "youtube_id": "IBk-ggfJKJc",
+  "scheduled_at": "2027-01-03T02:00:00Z",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261231_171541.mp4"
  }
 ]
