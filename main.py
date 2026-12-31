@@ -1,4 +1,4 @@
-"""Daily media task v12 — ranked LLM fallback, verified uploads, hardened FB route."""
+"""Daily media task v15 — unified YouTube+Facebook scheduling, optional background music, Gemini 3.x/Groq fallback, verified uploads."""
 
 import asyncio
 import json
@@ -12,6 +12,7 @@ import time
 import wave
 import xml.etree.ElementTree as ET
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -47,16 +48,26 @@ FB_RSS_ENABLED = env_bool("FB_RSS_ENABLED", False)
 GH_TOKEN = os.getenv("GH_TOKEN", "")
 REPO = os.getenv("GITHUB_REPOSITORY", "")
 FB_RELEASE_TAG = os.getenv("FB_RELEASE_TAG", "fb-latest")
-FB_FEED_KEEP = env_int("FB_FEED_KEEP", 5)
-FB_ASSET_KEEP = env_int("FB_ASSET_KEEP", 6)
+FB_FEED_KEEP = env_int("FB_FEED_KEEP", 20)
+FB_ASSET_KEEP = env_int("FB_ASSET_KEEP", 45)
 FEED_PATH = Path("state/fb_feed.xml")
 
-GEMINI_MODELS = [os.getenv("GEMINI_MODEL")] if os.getenv("GEMINI_MODEL") else [
-    "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash"]
-GROQ_MODELS = [os.getenv("GROQ_MODEL")] if os.getenv("GROQ_MODEL") else [
+# Unified scheduler settings (YouTube publishAt + Facebook RSS pubDate)
+SCHEDULE_SLOTS_PATH = Path("state/scheduled_slots.json")
+SCHEDULE_ENABLED = env_bool("SCHEDULE_ENABLED", True)
+SCHEDULE_BUFFER_DAYS = env_int("SCHEDULE_BUFFER_DAYS", 3)
+SCHEDULE_MAX_PENDING = env_int("SCHEDULE_MAX_PENDING", 30)
+SCHEDULE_SLOTS_PHT = [int(x) for x in (os.getenv("SCHEDULE_SLOTS_PHT") or "10,17").split(",") if x.strip().isdigit()] or [10, 17]
+
+_gm = (os.getenv("GEMINI_MODEL") or "").strip()
+GEMINI_MODELS = [_gm] if (_gm and not _gm.startswith("gemini-2.5") and not _gm.startswith("gemini-2.0")) else [
+    "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash",
+    "gemini-3.5-flash-lite", "gemini-flash-latest"]
+_grm = (os.getenv("GROQ_MODEL") or "").strip()
+GROQ_MODELS = [_grm] if _grm else [
     "llama-3.3-70b-versatile", "qwen/qwen3-32b", "openai/gpt-oss-120b"]
 
-PRIVACY = (os.getenv("PRIVACY") or "private").strip().lower()
+PRIVACY = (os.getenv("PRIVACY") or "public").strip().lower()
 DRY_RUN = (os.getenv("DRY_RUN") or "false").strip().lower() == "true"
 DISCLOSE_SYNTHETIC = env_bool("DISCLOSE_SYNTHETIC", False)
 PAUSE_UPLOADS = env_bool("PAUSE_UPLOADS", False)
@@ -72,11 +83,17 @@ GROUP_MODE = (os.getenv("GROUP_MODE") or "cut").strip().lower()
 WORK = Path("work")
 STATE = Path("state/history.json")
 MEDIA_DIRS = [Path("media"), Path("backgrounds")]
+MUSIC_DIR = Path("music")
+MUSIC_EXTS = {".mp3", ".m4a", ".wav", ".ogg", ".flac"}
+MUSIC_VOLUME = env_float("MUSIC_VOLUME", 0.20)
+MUSIC_FADE_IN = env_float("MUSIC_FADE_IN", 1.5)
+MUSIC_FADE_OUT = env_float("MUSIC_FADE_OUT", 3.0)
+
 FONT_DIR = "fonts"
 TAIL = 0.40
 MIN_WORDS, MAX_WORDS = 90, 210
 MIN_SECONDS, MAX_SECONDS = 15.0, 175.0
-FB_MAX_SECONDS = env_int("FB_MAX_SECONDS", 90)
+FB_MAX_SECONDS = env_int("FB_MAX_SECONDS", 175)
 
 PAUSE_SCALE = env_float("PAUSE_SCALE", 1.0)
 PAUSES = {k: v * PAUSE_SCALE for k, v in
@@ -500,30 +517,13 @@ def call_gemini(prompt, model):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     body = {"contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"responseMimeType": "application/json"}}
-    retryable = (429, 500, 502, 503, 504)
-    for attempt in range(3):
-        try:
-            r = requests.post(url, headers={"x-goog-api-key": GEMINI_API_KEY},
-                              json=body, timeout=45)
-        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
-            if attempt == 2:
-                raise RuntimeError(f"Gemini timeout/conn ({model}) after 3 attempts: {str(e)[:120]}")
-            delay = min(2 ** (attempt + 1), 8) + random.random()
-            log(f"Gemini transient connection error ({model}); retry {attempt + 2}/3 in {delay:.1f}s")
-            time.sleep(delay)
-            continue
-        if r.status_code in retryable:
-            if attempt == 2:
-                raise RuntimeError(f"Gemini {r.status_code} overloaded ({model}) after 3 attempts")
-            try:
-                delay = min(max(float(r.headers.get("Retry-After", "")), 0), 30)
-            except (TypeError, ValueError):
-                delay = min(2 ** (attempt + 1), 8)
-            delay += random.random()
-            log(f"Gemini HTTP {r.status_code} ({model}); retry {attempt + 2}/3 in {delay:.1f}s")
-            time.sleep(delay)
-            continue
-        break
+    try:
+        r = requests.post(url, headers={"x-goog-api-key": GEMINI_API_KEY},
+                          json=body, timeout=75)
+    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+        raise RuntimeError(f"Gemini timeout/conn ({model}): {str(e)[:120]}")
+    if r.status_code in (429, 500, 502, 503, 504):
+        raise RuntimeError(f"Gemini {r.status_code} overloaded ({model})")
     r.raise_for_status()
     data = r.json()
     candidates = data.get("candidates") or []
@@ -565,7 +565,7 @@ def get_script(history):
     if not attempts:
         raise RuntimeError("Add GEMINI_API_KEY or GROQ_API_KEY")
     last = None
-    for i in range(7):
+    for i in range(max(8, len(attempts) + 3)):
         provider, model = attempts[i % len(attempts)]
         try:
             log(f"Writing story with {provider} / {model} (try {i + 1})")
@@ -919,6 +919,40 @@ def local_backgrounds():
                       if p.suffix.lower() in VIDEO_EXTS and p.stat().st_size > 100_000]
     return sorted(found)
 
+def local_music():
+    if not MUSIC_DIR.exists():
+        return []
+    return sorted([p for p in MUSIC_DIR.iterdir()
+                   if p.is_file() and p.suffix.lower() in MUSIC_EXTS and p.stat().st_size > 50_000])
+
+def _music_has_audio(p):
+    try:
+        probe = run(["ffprobe", "-v", "error", "-select_streams", "a:0",
+                     "-show_entries", "stream=codec_type", "-of", "json", str(p)])
+        info = json.loads(probe)
+        return bool(info.get("streams"))
+    except Exception as e:
+        log(f"  skipping invalid music {p.name}: {str(e)[:100]}")
+        return False
+
+def pick_music(history):
+    files = local_music()
+    if not files:
+        return None
+    valid = [f for f in files if _music_has_audio(f)]
+    if not valid:
+        log("  no valid music files after ffprobe check")
+        return None
+    recent = [h.get("music") for h in history[-3:] if h.get("music")]
+    avoid = set(recent)
+    fresh = [f for f in valid if f.name not in avoid]
+    pool = fresh or valid
+    usage = Counter(h.get("music") for h in history[-50:] if h.get("music"))
+    pool.sort(key=lambda f: usage.get(f.name, 0))
+    min_use = usage.get(pool[0].name, 0)
+    tier = [f for f in pool if usage.get(f.name, 0) == min_use]
+    return random.choice(tier)
+
 def probe_duration(path):
     try:
         out = run(["ffprobe", "-v", "error", "-select_streams", "v:0",
@@ -1032,12 +1066,14 @@ def pick_look(history, script):
     grade_pool = [g for g in GRADES if g not in used_grades] or GRADES
     last_amb = history[-1].get("ambience") if history else None
     amb_pool = [a for a in AMBIENCE_POOL if a != last_amb] or AMBIENCE_POOL
+    music = pick_music(history)
     look = {
         "grade": random.choice(grade_pool),
         "noise": random.choice([None, "noise=alls=5:allf=t+u"]),
         "vignette": random.choice([None, None, "vignette=PI/6"]),
         "flip": random.random() < 0.35,
         "ambience": random.choice(amb_pool),
+        "music": str(music) if music else None,
     }
     return look
 
@@ -1085,6 +1121,21 @@ def render(sources, duration, hook_end, recent, recent_pairs, look):
             input_count += 1
             use_amb = True
 
+    music_path = look.get("music")
+    music_idx = None
+    use_music = False
+    if music_path:
+        try:
+            cmd += ["-stream_loop", "-1", "-i", str(music_path)]
+            music_idx = input_count
+            input_count += 1
+            use_music = True
+            log(f"Background music: {Path(music_path).name} "
+                f"(volume={MUSIC_VOLUME}, fade_in={MUSIC_FADE_IN}s, fade_out={MUSIC_FADE_OUT}s)")
+        except Exception as e:
+            log(f"  music input failed: {str(e)[:120]}")
+            use_music = False
+
     joined = "".join(f"[v{i}]" for i in range(n))
     look_parts = []
     if look.get("grade"):
@@ -1113,6 +1164,15 @@ def render(sources, duration, hook_end, recent, recent_pairs, look):
     if use_amb:
         audio_parts.append(f"[{amb_idx}:a]volume=0.035[amb]")
         mixers.append("[amb]")
+    if use_music:
+        fade_out_start = max(MUSIC_FADE_IN + 0.1, duration - MUSIC_FADE_OUT)
+        audio_parts.append(
+            f"[{music_idx}:a]aresample=48000,"
+            f"volume={MUSIC_VOLUME},"
+            f"afade=t=in:st=0:d={MUSIC_FADE_IN},"
+            f"afade=t=out:st={fade_out_start:.2f}:d={MUSIC_FADE_OUT}[mu]"
+        )
+        mixers.append("[mu]")
     if len(mixers) > 1:
         audio_parts.append(
             f"{''.join(mixers)}amix=inputs={len(mixers)}:duration=first:normalize=0,"
@@ -1214,17 +1274,26 @@ def get_youtube():
         ) from exc
     return build("youtube", "v3", credentials=creds, cache_discovery=False)
 
-def upload(youtube, path, meta):
+def upload(youtube, path, meta, scheduled_at=None):
     from googleapiclient.errors import HttpError
     from googleapiclient.http import MediaFileUpload
+    status_block = {
+        "privacyStatus": "private" if scheduled_at else PRIVACY,
+        "selfDeclaredMadeForKids": False,
+        "containsSyntheticMedia": DISCLOSE_SYNTHETIC,
+    }
+    if scheduled_at:
+        status_block["publishAt"] = scheduled_at.replace("Z", ".000Z") if "." not in scheduled_at else scheduled_at
     base = {
         "snippet": {"title": meta["title"], "description": meta["description"], "tags": meta["tags"],
                     "categoryId": "22", "defaultLanguage": "en", "defaultAudioLanguage": "en"},
-        "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": False,
-                   "containsSyntheticMedia": DISCLOSE_SYNTHETIC},
+        "status": status_block,
         "paidProductPlacementDetails": {"hasPaidProductPlacement": False},
     }
-    log(f"Uploading to YouTube (containsSyntheticMedia={DISCLOSE_SYNTHETIC})")
+    if scheduled_at:
+        log(f"Uploading to YouTube (scheduled publishAt={status_block['publishAt']}, privacy=private)")
+    else:
+        log(f"Uploading to YouTube (containsSyntheticMedia={DISCLOSE_SYNTHETIC}, privacy={PRIVACY})")
     attempts = [
         ("snippet,status,paidProductPlacementDetails", set()),
         ("snippet,status", {"paid"}),
@@ -1252,7 +1321,7 @@ def upload(youtube, path, meta):
                 if items:
                     st = items[0].get("status", {})
                     log(f"YouTube upload verified: id={vid} privacy={st.get('privacyStatus')} "
-                        f"uploadStatus={st.get('uploadStatus')}")
+                        f"uploadStatus={st.get('uploadStatus')} publishAt={st.get('publishAt')}")
                 else:
                     log(f"YouTube upload returned id {vid} but list returned no items")
             except Exception as ve:
@@ -1363,7 +1432,68 @@ def upload_release_asset(video_path):
 
 FEED_FIELDS = ("title", "link", "guid", "pubDate", "description")
 
-def update_rss_feed(video_url, caption, title):
+def _load_slots():
+    try:
+        data = json.loads(SCHEDULE_SLOTS_PATH.read_text())
+        if isinstance(data, list):
+            return data
+    except Exception:
+        pass
+    return []
+
+def _save_slots(slots):
+    SCHEDULE_SLOTS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    SCHEDULE_SLOTS_PATH.write_text(json.dumps(slots[-200:], indent=1))
+
+def _slot_key(dt_utc):
+    return dt_utc.strftime("%Y-%m-%dT%H:%M:00Z")
+
+def _next_free_slot(now_utc=None):
+    now = now_utc or datetime.now(timezone.utc)
+    slots = _load_slots()
+    used = {s.get("slot") for s in slots if s.get("slot")}
+    if len(slots) >= SCHEDULE_MAX_PENDING:
+        fallback = (now + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
+        key = _slot_key(fallback)
+        log(f"  schedule queue full ({len(slots)}); using fallback {key}")
+        return key
+    start_day = (now + timedelta(days=SCHEDULE_BUFFER_DAYS)).date()
+    for offset_days in range(0, 60):
+        day = start_day + timedelta(days=offset_days)
+        for pht_hour in SCHEDULE_SLOTS_PHT:
+            utc_hour = pht_hour - 8
+            utc_day = day
+            if utc_hour < 0:
+                utc_hour += 24
+                utc_day = day - timedelta(days=1)
+            slot_dt = datetime(utc_day.year, utc_day.month, utc_day.day,
+                               utc_hour, 0, 0, tzinfo=timezone.utc)
+            key = _slot_key(slot_dt)
+            if key not in used and slot_dt > now:
+                log(f"  next free slot {key} ({pht_hour:02d}:00 PHT, buffer {SCHEDULE_BUFFER_DAYS}d)")
+                return key
+    fallback = (now + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
+    key = _slot_key(fallback)
+    log(f"  WARNING: no free slot in 60 days; fallback {key}")
+    return key
+
+def _record_slot(key, title):
+    slots = _load_slots()
+    if any(s.get("slot") == key for s in slots):
+        return
+    slots.append({"slot": key, "title": (title or "")[:120],
+                  "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:00Z")})
+    _save_slots(slots)
+    log(f"  recorded schedule slot {key}")
+
+def _rss_pubdate(slot_key):
+    try:
+        dt = datetime.strptime(slot_key, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        return dt.strftime("%a, %d %b %Y %H:%M:%S GMT")
+    except Exception:
+        return time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime())
+
+def update_rss_feed(video_url, caption, title, scheduled_at=None):
     FEED_PATH.parent.mkdir(parents=True, exist_ok=True)
     items = []
     try:
@@ -1373,11 +1503,12 @@ def update_rss_feed(video_url, caption, title):
                 items.append(d)
     except Exception:
         pass
+    pub_date_str = _rss_pubdate(scheduled_at) if scheduled_at else time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime())
     items.insert(0, {
         "title": (title or "New story")[:120],
         "link": video_url,
         "guid": video_url,
-        "pubDate": time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime()),
+        "pubDate": pub_date_str,
         "description": caption or "",
     })
     items = items[:max(1, FB_FEED_KEEP)]
@@ -1397,9 +1528,9 @@ def update_rss_feed(video_url, caption, title):
                 e.set("isPermaLink", "false")
     ET.indent(rss)
     ET.ElementTree(rss).write(FEED_PATH, encoding="utf-8", xml_declaration=True)
-    log(f"RSS feed updated: {len(items)} item(s) in {FEED_PATH}")
+    log(f"RSS feed updated: {len(items)} item(s) in {FEED_PATH} (pubDate={pub_date_str})")
 
-def publish_facebook(final, script, meta, total):
+def publish_facebook(final, script, meta, total, scheduled_at=None):
     if not (FB_RSS_ENABLED or (FB_PAGE_ACCESS_TOKEN and FB_PAGE_ID)):
         log("Facebook is not configured. Skipping Facebook.")
         return None
@@ -1410,10 +1541,10 @@ def publish_facebook(final, script, meta, total):
     caption = build_fb_caption(script)
     if FB_RSS_ENABLED:
         url = upload_release_asset(final)
-        update_rss_feed(url, caption, meta["title"])
-        return ("rss", url)
+        update_rss_feed(url, caption, meta["title"], scheduled_at=scheduled_at)
+        return ("rss", url, scheduled_at)
     fb_id = upload_to_facebook(final, caption)
-    return ("direct", fb_id) if fb_id else None
+    return ("direct", fb_id, None) if fb_id else None
 
 def check_settings(dry_run):
     missing = []
@@ -1446,8 +1577,10 @@ def main():
                 "direct-api" if (FB_PAGE_ACCESS_TOKEN and FB_PAGE_ID) else "off")
     log(f"DISCLOSE_SYNTHETIC={DISCLOSE_SYNTHETIC} | Facebook route: {fb_route}")
     log(f"Models: Gemini={GEMINI_MODELS} | Groq={GROQ_MODELS}")
-    if GEMINI_API_KEY and not GROQ_API_KEY:
-        log("Warning: GROQ_API_KEY is empty; LLM failover is limited to Gemini models.")
+    log(f"Scheduling: enabled={SCHEDULE_ENABLED} buffer={SCHEDULE_BUFFER_DAYS}d slots_pht={SCHEDULE_SLOTS_PHT}")
+    log(f"Music: dir={MUSIC_DIR} volume={MUSIC_VOLUME} files={len(local_music())}")
+    if not GROQ_API_KEY:
+        log("WARNING: GROQ_API_KEY is blank; Gemini outage has no independent fallback.")
     if FB_RSS_ENABLED and not (GH_TOKEN and REPO):
         log("WARNING: FB_RSS_ENABLED is on but GH_TOKEN / GITHUB_REPOSITORY is missing.")
 
@@ -1488,16 +1621,25 @@ def main():
         log("DRY RUN: skipping upload.")
         return
 
+    scheduled_at = _next_free_slot() if SCHEDULE_ENABLED else None
+
     if FB_ONLY:
         log("FB_ONLY mode: sending to Facebook only")
-        result = publish_facebook(final, script, meta, total)
+        result = publish_facebook(final, script, meta, total, scheduled_at=scheduled_at)
         if not result:
             raise RuntimeError("FB_ONLY requested but Facebook publication returned no result")
-        log(f"Facebook test result: {result}")
+        kind, ref, sched = result
+        if sched:
+            _record_slot(sched, script["title"])
+        log(f"Facebook test result: {kind}={ref} scheduled_at={sched}")
         return
 
-    video_id = upload(get_youtube(), final, meta)
-    log(f"Uploaded to YouTube: https://youtube.com/shorts/{video_id}")
+    video_id = upload(get_youtube(), final, meta, scheduled_at=scheduled_at)
+    if scheduled_at:
+        _record_slot(scheduled_at, script["title"])
+        log(f"Uploaded to YouTube (scheduled): https://youtube.com/shorts/{video_id} | publishAt={scheduled_at}")
+    else:
+        log(f"Uploaded to YouTube: https://youtube.com/shorts/{video_id}")
 
     dna = script.get("dna", {})
     entry = {
@@ -1518,6 +1660,7 @@ def main():
                        for i in range(len(plan) - 1)],
         "voice": script.get("_voice"),
         "ambience": look.get("ambience"),
+        "music": Path(look["music"]).name if look.get("music") else None,
         "look": {k: look.get(k) for k in ("grade", "noise", "vignette", "flip")},
         "line_count": len(script["script"]),
         "opener_3w": " ".join(script["script"][0]["text"].lower().split()[:3]),
@@ -1526,22 +1669,28 @@ def main():
         "script_text": normalize_script_text(script),
         "distinctiveness": script.get("distinctiveness", {}),
         "youtube_id": video_id,
+        "scheduled_at": scheduled_at,
         "disclosed": DISCLOSE_SYNTHETIC,
     }
     history.append(entry)
     save_history(history)
 
     try:
-        result = publish_facebook(final, script, meta, total)
+        result = publish_facebook(final, script, meta, total, scheduled_at=scheduled_at)
         if not result:
             if FB_RSS_ENABLED or FB_ONLY:
                 raise RuntimeError("Facebook route returned no publication result")
             log("Facebook skipped (no result)")
         else:
-            kind, ref = result
+            kind, ref, sched = result
             history[-1]["facebook_id" if kind == "direct" else "facebook_feed_url"] = ref
+            if sched:
+                history[-1]["scheduled_at"] = sched
             save_history(history)
-            log(f"Facebook ({kind}): {ref}")
+            if sched:
+                log(f"Facebook ({kind}): {ref} | scheduled at {sched}")
+            else:
+                log(f"Facebook ({kind}): {ref}")
     except Exception as e:
         log(f"Facebook publishing failed (YouTube unaffected): {e}")
         if FB_RSS_ENABLED or FB_ONLY:

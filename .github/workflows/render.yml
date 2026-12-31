@@ -13,12 +13,12 @@ on:
         type: boolean
         default: false
       disclose_synthetic:
-        description: "Add AI 'altered or synthetic content' label"
+        description: "Add AI altered or synthetic content label"
         type: boolean
         default: false
   schedule:
-    - cron: '17 2 * * *'   # 10:17 AM Philippines time (UTC+8)
-    - cron: '17 9 * * *'   # 5:17 PM Philippines time (UTC+8)
+    - cron: '17 2 * * *'
+    - cron: '17 9 * * *'
 
 permissions:
   contents: write
@@ -33,48 +33,46 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
-
       - name: Print execution mode
         run: |
           echo "event=${{ github.event_name }} run=${{ github.run_id }} ref=${{ github.ref }}"
           echo "dry_run=${{ github.event.inputs.dry_run || 'false' }} privacy=${{ github.event.inputs.privacy || vars.PRIVACY || 'public' }}"
-          echo "fb_rss=${{ vars.FB_RSS_ENABLED || 'false' }} story_gate=${{ vars.STORY_GATE || 'enforce' }} gemini_model=${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}"
-
+          echo "schedule=${{ vars.SCHEDULE_ENABLED || 'true' }} buffer=${{ vars.SCHEDULE_BUFFER_DAYS || '3' }} slots=${{ vars.SCHEDULE_SLOTS_PHT || '10,17' }}"
+          echo "music_volume=${{ vars.MUSIC_VOLUME || '0.20' }}"
       - name: Fetch media files
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p media
-          gh release download media --pattern '*.mp4' --pattern '*.mov' \
-            --pattern '*.m4v' --pattern '*.webm' --pattern '*.mkv' \
-            --dir media --clobber
+          mkdir -p media music
+          gh release download media --pattern '*.mp4' --pattern '*.mov' --pattern '*.m4v' --pattern '*.webm' --pattern '*.mkv' --dir media --clobber
           if ! find media -type f -print -quit | grep -q .; then
             echo "::error::No background media downloaded from the media release"
             exit 1
           fi
-
+          # Music is optional: absent or empty release must not fail the render.
+          if gh release view music --json assets >/tmp/music-release.json 2>/dev/null; then
+            gh release download music --pattern '*.mp3' --pattern '*.m4a' --pattern '*.wav' --pattern '*.ogg' --pattern '*.flac' --dir music --clobber || true
+          else
+            echo "No music release found; continuing without background music."
+          fi
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
-
       - name: Install FFmpeg
         run: |
           sudo apt-get update -y
           sudo apt-get install -y ffmpeg
           ffmpeg -hide_banner -filters > filters.txt
           grep -q subtitles filters.txt
-
       - name: Fetch font
         run: |
           mkdir -p fonts
           curl -fL --retry 3 -o fonts/Anton-Regular.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/anton/Anton-Regular.ttf
           test -s fonts/Anton-Regular.ttf
-
       - name: Install packages
         run: pip install -r requirements.txt
-
       - name: Run task
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -89,7 +87,6 @@ jobs:
           VOICE_RATE: ${{ vars.VOICE_RATE || '20' }}
           VOICE_PITCH: ${{ vars.VOICE_PITCH || '10' }}
           HOOK_SFX: ${{ vars.HOOK_SFX || 'false' }}
-          # FIX: scheduled runs default to public, manual still defaults to private form value
           PRIVACY: ${{ github.event.inputs.privacy || vars.PRIVACY || 'public' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           PAUSE_UPLOADS: ${{ vars.PAUSE_UPLOADS || 'false' }}
@@ -97,11 +94,16 @@ jobs:
           FB_API_VERSION: ${{ vars.FB_API_VERSION || 'v26.0' }}
           FB_ONLY: ${{ vars.FB_ONLY || 'false' }}
           FB_RSS_ENABLED: ${{ vars.FB_RSS_ENABLED || 'false' }}
-          STORY_GATE: ${{ vars.STORY_GATE || 'enforce' }}
           GH_TOKEN: ${{ github.token }}
+          SCHEDULE_ENABLED: ${{ vars.SCHEDULE_ENABLED || 'true' }}
+          SCHEDULE_BUFFER_DAYS: ${{ vars.SCHEDULE_BUFFER_DAYS || '3' }}
+          SCHEDULE_SLOTS_PHT: ${{ vars.SCHEDULE_SLOTS_PHT || '10,17' }}
+          SCHEDULE_MAX_PENDING: ${{ vars.SCHEDULE_MAX_PENDING || '30' }}
+          MUSIC_VOLUME: ${{ vars.MUSIC_VOLUME || '0.20' }}
+          MUSIC_FADE_IN: ${{ vars.MUSIC_FADE_IN || '1.5' }}
+          MUSIC_FADE_OUT: ${{ vars.MUSIC_FADE_OUT || '3.0' }}
           DISCLOSE_SYNTHETIC: ${{ (github.event_name == 'workflow_dispatch' && format('{0}', github.event.inputs.disclose_synthetic)) || vars.DISCLOSE_SYNTHETIC || 'false' }}
         run: python main.py
-
       - name: Keep test output
         if: ${{ always() && github.event.inputs.dry_run == 'true' }}
         uses: actions/upload-artifact@v6
@@ -113,7 +115,6 @@ jobs:
             work/llm_diagnostics.json
           retention-days: 3
           if-no-files-found: ignore
-
       - name: Save history
         if: ${{ always() && github.event.inputs.dry_run != 'true' }}
         run: |
@@ -122,7 +123,8 @@ jobs:
           git add state/history.json || true
           [ -f state/skips.json ] && git add state/skips.json || true
           [ -f state/fb_feed.xml ] && git add state/fb_feed.xml || true
+          [ -f state/scheduled_slots.json ] && git add state/scheduled_slots.json || true
           git diff --cached --quiet && { echo "No history changes"; exit 0; }
-          git commit -m "Update history and FB feed"
+          git commit -m "Update history, feed, and scheduled slots"
           git pull --rebase || true
           git push
