@@ -9,7 +9,7 @@ on:
         options: [private, unlisted, public]
         default: public
       dry_run:
-        description: "Test only: make the video but do NOT upload it"
+        description: "Preview only: render an artifact; skip publishing and history updates"
         type: boolean
         default: false
       disclose_synthetic:
@@ -127,11 +127,11 @@ jobs:
           SCHEDULE_SLOTS_PHT: ${{ vars.SCHEDULE_SLOTS_PHT || '10,17' }}
         run: python main.py
 
-      - name: Keep test output
+      - name: Save preview artifact
         if: ${{ always() && github.event.inputs.dry_run == 'true' }}
         uses: actions/upload-artifact@v6
         with:
-          name: test-output
+          name: shorts-preview
           path: |
             work/final.mp4
             work/metadata.json

@@ -68,7 +68,7 @@ GROQ_MODELS = [_grm] if _grm else [
     "llama-3.3-70b-versatile", "qwen/qwen3-32b", "openai/gpt-oss-120b"]
 
 PRIVACY = (os.getenv("PRIVACY") or "public").strip().lower()
-DRY_RUN = (os.getenv("DRY_RUN") or "false").strip().lower() == "true"
+DRY_RUN = env_bool("DRY_RUN", False)
 DISCLOSE_SYNTHETIC = env_bool("DISCLOSE_SYNTHETIC", False)
 PAUSE_UPLOADS = env_bool("PAUSE_UPLOADS", False)
 MAX_UPLOADS_PER_DAY = env_int("MAX_UPLOADS_PER_DAY", 3)
@@ -1558,11 +1558,11 @@ def check_settings(dry_run):
                           ("YOUTUBE_REFRESH_TOKEN", YT_REFRESH_TOKEN)):
             if not val:
                 missing.append(name)
-    if PRIVACY not in ("private", "unlisted", "public"):
+    if not dry_run and PRIVACY not in ("private", "unlisted", "public"):
         missing.append("PRIVACY")
-    if FB_RSS_ENABLED and not (GH_TOKEN and REPO):
+    if not dry_run and FB_RSS_ENABLED and not (GH_TOKEN and REPO):
         missing.append("GH_TOKEN and GITHUB_REPOSITORY for Facebook RSS route")
-    if FB_ONLY and not (FB_RSS_ENABLED or (FB_PAGE_ID and FB_PAGE_ACCESS_TOKEN)):
+    if not dry_run and FB_ONLY and not (FB_RSS_ENABLED or (FB_PAGE_ID and FB_PAGE_ACCESS_TOKEN)):
         missing.append("Facebook route: configure FB_RSS_ENABLED or FB_PAGE_ID + FB_PAGE_ACCESS_TOKEN")
     if missing:
         raise RuntimeError("Missing settings: " + "; ".join(missing))
@@ -1571,6 +1571,8 @@ def main():
     dry_run = DRY_RUN or PAUSE_UPLOADS
     if PAUSE_UPLOADS and not DRY_RUN:
         log("PAUSE_UPLOADS is set. Running in DRY_RUN mode.")
+    if dry_run:
+        log("PREVIEW MODE: render only; publishing, schedule allocation, and history updates are disabled.")
     check_settings(dry_run)
     WORK.mkdir(exist_ok=True)
     fb_route = ("zapier-rss" if FB_RSS_ENABLED else
@@ -1581,7 +1583,7 @@ def main():
     log(f"Music: dir={MUSIC_DIR} volume={MUSIC_VOLUME} files={len(local_music())}")
     if not GROQ_API_KEY:
         log("WARNING: GROQ_API_KEY is blank; Gemini outage has no independent fallback.")
-    if FB_RSS_ENABLED and not (GH_TOKEN and REPO):
+    if not dry_run and FB_RSS_ENABLED and not (GH_TOKEN and REPO):
         log("WARNING: FB_RSS_ENABLED is on but GH_TOKEN / GITHUB_REPOSITORY is missing.")
 
     history = load_history()
@@ -1595,7 +1597,8 @@ def main():
         script = get_script(history)
     except Exception as e:
         log(f"No valid script after retries: {e}")
-        log_skip(f"script generation failed: {str(e)[:100]}")
+        if not dry_run:
+            log_skip(f"script generation failed: {str(e)[:100]}")
         raise RuntimeError("Story generation failed; no upload was made") from e
 
     words, total = asyncio.run(build_audio(script, history))
@@ -1618,7 +1621,7 @@ def main():
     log(f"Title: {meta['title']}")
 
     if dry_run:
-        log("DRY RUN: skipping upload.")
+        log(f"PREVIEW READY: {final} (no upload, schedule allocation, or history update).")
         return
 
     scheduled_at = _next_free_slot() if SCHEDULE_ENABLED else None
@@ -1699,6 +1702,7 @@ def main():
 import story_engine; story_engine.install(sys.modules[__name__])
 
 if __name__ == "__main__":
+    DRY_RUN = DRY_RUN or "--dry-run" in sys.argv[1:]
     try:
         main()
     except Exception as exc:
