@@ -1697,5 +1697,77 @@
   "scheduled_at": "2027-01-04T02:00:00Z",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20270101_095447.mp4"
+ },
+ {
+  "date": "2027-01-01",
+  "title": "the box on the break room table",
+  "genre": "a commute",
+  "setting": null,
+  "format": "found out",
+  "twist": "it stings",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "wrong_object",
+   "family": "gap",
+   "architecture": "flashback",
+   "hook": "mid_action",
+   "ending": "acceptance",
+   "voice": "annoyed",
+   "tone": "it stings",
+   "territory": "a commute",
+   "gender": "male",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "a commute",
+   "setting": null,
+   "format": "found out",
+   "twist": "it stings",
+   "event": "a misaddressed shipping label on a parcel at the front desk",
+   "anchor": "shipping label"
+  },
+  "slop_score": 0.5,
+  "slop_categories": {
+   "stiff": [
+    6
+   ]
+  },
+  "viewer_question": "",
+  "plan": {
+   "event": "a misaddressed shipping label on a parcel at the front desk",
+   "want": "to return the stray box to the right person",
+   "obstacle": "the office manager took it home instead",
+   "wrong_belief": "i thought she just grabbed free company swag",
+   "question": "whose name was on the label?",
+   "anchor_object": "shipping label",
+   "held_back": "the parcel was addressed to my replacement",
+   "what_it_changes": "every budget meeting where she avoided looking at me",
+   "last_line": "i toss the empty cup in the bin"
+  },
+  "backgrounds": [
+   "snaptik_7240154788736879914_hd.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-AndrewNeural",
+  "ambience": "off",
+  "music": null,
+  "look": {
+   "grade": "eq=contrast=1.05:brightness=0.02:saturation=1.15:gamma=0.96",
+   "noise": "noise=alls=5:allf=t+u",
+   "vignette": null,
+   "flip": true
+  },
+  "line_count": 9,
+  "opener_3w": "she left that",
+  "end_line": "i toss the empty cup in the bin.",
+  "script_preview": "she left that cardboard box on the table again. i found it by the copier with a wrong shipping label on the flap. i just wanted to drop it off.",
+  "script_text": "she left that cardboard box on the table again i found it by the copier with a wrong shipping label on the flap i just wanted to drop it off she walked right past it twice she looked guilty when i picked it up she keeps it under her coat now like i am going to check the tape i saw the name through the clear plastic sleeve for one second it had my exact job title on the line below the name my replacement starts next monday i toss the empty cup in the bin",
+  "distinctiveness": {
+   "max_4g_overlap": 0.005,
+   "opener_match": false,
+   "max_end_overlap": 0.071
+  },
+  "youtube_id": "-b82a8muZ3c",
+  "scheduled_at": "2027-01-04T09:00:00Z",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20270101_173033.mp4"
  }
 ]
