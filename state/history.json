@@ -1623,5 +1623,79 @@
   "scheduled_at": "2027-01-03T02:00:00Z",
   "disclosed": false,
   "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20261231_171541.mp4"
+ },
+ {
+  "date": "2027-01-01",
+  "title": "the breakfast mixer mistake",
+  "genre": "a first job",
+  "setting": null,
+  "format": "small wrong",
+  "twist": "funny",
+  "perspective": "telling what happened to you (",
+  "dna": {
+   "formula": "lie_grows",
+   "family": "slip",
+   "architecture": "reverse",
+   "hook": "nearly_lost",
+   "ending": "reframe",
+   "voice": "deadpan",
+   "tone": "funny",
+   "territory": "a first job",
+   "gender": "female",
+   "perspective": "telling what happened to you (I, me, my)",
+   "genre": "a first job",
+   "setting": null,
+   "format": "small wrong",
+   "twist": "funny",
+   "event": "i told my boss i eat gravel for breakfast and she bought me an electric mixer",
+   "anchor": "kitchen scale"
+  },
+  "slop_score": 1.5,
+  "slop_categories": {
+   "stiff": [
+    3,
+    11,
+    12
+   ]
+  },
+  "viewer_question": "did she keep the mixer or tell the truth?",
+  "plan": {
+   "event": "i told my boss i eat gravel for breakfast and she bought me an electric mixer",
+   "want": "to get out of talking about my morning routine",
+   "obstacle": "she took me entirely seriously and spent eighty dollars",
+   "wrong_belief": "she knew it was a joke",
+   "question": "why would anyone say that",
+   "anchor_object": "kitchen scale",
+   "held_back": "i dropped the kitchen scale in the sink",
+   "what_it_changes": "the mixer was to help me grind rocks",
+   "last_line": "it is still in the box"
+  },
+  "backgrounds": [
+   "snaptik_7498803321277369631_hd.mp4"
+  ],
+  "clip_pairs": [],
+  "voice": "en-US-EmmaMultilingualNeural",
+  "ambience": "wind",
+  "music": null,
+  "look": {
+   "grade": "eq=contrast=1.08:brightness=-0.01:saturation=0.90:gamma=1.05",
+   "noise": null,
+   "vignette": null,
+   "flip": false
+  },
+  "line_count": 12,
+  "opener_3w": "my boss bought",
+  "end_line": "it is still in the box",
+  "script_preview": "my boss bought me an expensive mixer because of a comment about gravel she spent eighty dollars of her own money she set the huge box on my desk and she goes do not try to grind the big stones first",
+  "script_text": "my boss bought me an expensive mixer because of a comment about gravel she spent eighty dollars of her own money she set the huge box on my desk and she goes do not try to grind the big stones first i just stared at her i had no idea what to say i nodded while she talked about motor torque for crushed granite she was so serious it was my third day at the office she asked what i ate to break the ice i dropped the kitchen scale in the sink that is why i made up the breakfast lie it is still in the box",
+  "distinctiveness": {
+   "max_4g_overlap": 0.005,
+   "opener_match": false,
+   "max_end_overlap": 0.125
+  },
+  "youtube_id": "03Qc1NSe4Vw",
+  "scheduled_at": "2027-01-04T02:00:00Z",
+  "disclosed": false,
+  "facebook_feed_url": "https://github.com/zenaura131-hub/Shorts-factory/releases/download/fb-latest/story_20270101_095447.mp4"
  }
 ]
